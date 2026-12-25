@@ -1,0 +1,16 @@
+[package]
+name = "tuxrazer-core"
+description = "TuxRazer domain types, provider contract, validation and profiles"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+futures-core.workspace = true
+ts-rs.workspace = true
