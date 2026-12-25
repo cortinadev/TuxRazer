@@ -82,6 +82,17 @@ export function PermissionDenied({ error }: { error: TuxApiError }) {
   );
 }
 
+/** Raw backend detail, collapsed by default so it is never shown unasked. */
+export function ErrorDetails({ detail }: { detail: string | null }) {
+  if (!detail) return null;
+  return (
+    <details className="error-details">
+      <summary>Technical details</summary>
+      <pre className="detail">{detail}</pre>
+    </details>
+  );
+}
+
 export function ErrorNotice({ error, onRetry }: { error: TuxApiError; onRetry?: () => void }) {
   return (
     <Notice
@@ -100,12 +111,7 @@ export function ErrorNotice({ error, onRetry }: { error: TuxApiError; onRetry?: 
       }
     >
       <p>{error.message}</p>
-      {error.detail && (
-        <details>
-          <summary>Technical details</summary>
-          <pre className="detail">{error.detail}</pre>
-        </details>
-      )}
+      <ErrorDetails detail={error.detail} />
     </Notice>
   );
 }

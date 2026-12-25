@@ -14,6 +14,8 @@ const ERROR_KINDS: readonly ErrorKind[] = [
   "internal",
 ];
 
+export const GENERIC_MESSAGE = "Something went wrong while talking to the backend.";
+
 /** A `TuxError` that is also an `Error`, so it can be thrown and caught safely. */
 export class TuxApiError extends Error implements TuxError {
   readonly kind: ErrorKind;
@@ -55,7 +57,9 @@ export function toTuxError(err: unknown): TuxApiError {
     } catch {
       // not JSON: fall through
     }
-    return new TuxApiError("internal", err || "Unknown error");
+    // A bare string is an internal/transport error (e.g. a panic message or
+    // traceback): never show it verbatim, keep it only as technical detail.
+    return new TuxApiError("internal", GENERIC_MESSAGE, err || null);
   }
   if (err instanceof Error) {
     return new TuxApiError("internal", err.message || "Unknown error", err.stack ?? null);

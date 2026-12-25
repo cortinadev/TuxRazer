@@ -412,12 +412,10 @@ describe("QA: error text never shows raw Python tracebacks", () => {
     expect(document.body.textContent).not.toMatch(/at .*qa\.round1/);
   });
 
-  // BUG: toTuxError() turns a non-JSON string rejection into the *message*
-  // (ui/src/api/errors.ts toTuxError, `typeof err === "string"` branch). If the
-  // backend or Tauri ever rejects with a raw string (e.g. a panic message or a
-  // forwarded traceback) it is shown verbatim. Expected: generic message, raw
-  // text in `detail`.
-  it.fails("a raw string rejection with a traceback is not shown verbatim", async () => {
+  // Regression (QA round 1): a raw string rejection (panic message, forwarded
+  // traceback) used to be shown verbatim. Now: generic message, raw text only
+  // in a collapsed "Technical details" element.
+  it("a raw string rejection with a traceback is not shown verbatim", async () => {
     const user = userEvent.setup();
     const { api } = await renderDevice(MOCK_IDS.keyboard);
     vi.spyOn(api, "applySetting").mockRejectedValue(TRACEBACK);
