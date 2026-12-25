@@ -17,3 +17,4 @@ src-tauri/gen/schemas/
 .env.*
 *.local
 .claude/settings.local.json
+.claude/worktrees/
