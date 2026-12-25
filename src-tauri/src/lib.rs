@@ -18,7 +18,8 @@ pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Picks the backend from `TUXRAZER_PROVIDER` (`openrazer` by default).
 pub fn select_provider(value: Option<&str>) -> Arc<dyn DeviceProvider> {
-    match value.map(str::trim) {
+    let value = value.map(|v| v.trim().to_ascii_lowercase());
+    match value.as_deref() {
         Some("mock") => Arc::new(tuxrazer_mock::MockProvider::new()),
         None | Some("") | Some("openrazer") => {
             Arc::new(tuxrazer_openrazer::OpenRazerProvider::new())
@@ -111,6 +112,8 @@ mod tests {
     #[test]
     fn provider_selection() {
         assert_eq!(select_provider(Some("mock")).name(), "mock");
+        assert_eq!(select_provider(Some(" MOCK ")).name(), "mock");
+        assert_eq!(select_provider(Some("OpenRazer")).name(), "openrazer");
         assert_eq!(select_provider(Some("openrazer")).name(), "openrazer");
         assert_eq!(select_provider(None).name(), "openrazer");
         assert_eq!(select_provider(Some("bogus")).name(), "openrazer");

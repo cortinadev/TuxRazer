@@ -123,7 +123,7 @@ async fn slow_consumer_skips_lagged_events_without_ending() {
     assert!(matches!(next(&mut s).await, DeviceEvent::Removed { .. }));
 }
 
-/// Current behaviour: a device that was unplugged is simply unknown.
+/// A device that was unplugged is `Disconnected`; an unknown id is `NotFound`.
 #[tokio::test]
 async fn apply_to_disconnected_device_current_behaviour() {
     let p = MockProvider::new();
@@ -132,17 +132,16 @@ async fn apply_to_disconnected_device_current_behaviour() {
         .apply(fixtures::HUNTSMAN_ID, &SettingChange::PollRate { hz: 500 })
         .await
         .unwrap_err();
-    assert_eq!(e.kind, ErrorKind::NotFound);
+    assert_eq!(e.kind, ErrorKind::Disconnected);
     let e = p.device_state(fixtures::HUNTSMAN_ID).await.unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Disconnected);
+    let e = p.device_state("NEVER-SEEN").await.unwrap_err();
     assert_eq!(e.kind, ErrorKind::NotFound);
 }
 
-/// The contract documents `Disconnected` as "device disappeared"; the mock
-/// returns `NotFound`, while the OpenRazer provider returns `Disconnected`
-/// (UnknownObject) while its cache still holds the device and `NotFound`
-/// after a refresh. The UI therefore sees different kinds for the same event.
+/// The contract documents `Disconnected` as "device disappeared"; both
+/// providers now agree (fixed after QA round 1).
 #[tokio::test]
-#[ignore = "BUG: mock returns NotFound (not Disconnected) for an unplugged device; providers disagree"]
 async fn apply_to_disconnected_device_returns_disconnected() {
     let p = MockProvider::new();
     p.disconnect(fixtures::HUNTSMAN_ID);

@@ -13,7 +13,7 @@ use futures_util::StreamExt;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use zbus::Connection;
 use zbus::Message;
@@ -26,32 +26,42 @@ pub const HUNTSMAN_SERIAL: &str = "XX0000000000001";
 pub const DOCK_SERIAL: &str = "XX0000000000002";
 pub const MOUSE_SERIAL: &str = "XX0000000000003";
 
-static SERIAL: Mutex<()> = Mutex::new(());
+tokio::task_local! {
+    /// Address of the current test's private bus.
+    static BUS: String;
+}
 
-/// Runs `f` on a fresh multi-threaded runtime with `DBUS_SESSION_BUS_ADDRESS`
-/// pointing at a fresh private bus. Tests are serialized because the env var
-/// is process-wide. Returns without running `f` if `dbus-daemon` is absent.
+/// Address of the private bus of the running test.
+pub fn bus_address() -> String {
+    BUS.with(Clone::clone)
+}
+
+/// A provider connected to the running test's private bus.
+pub fn provider() -> tuxrazer_openrazer::OpenRazerProvider {
+    tuxrazer_openrazer::OpenRazerProvider::with_address(&bus_address())
+}
+
+/// Runs `f` on a fresh multi-threaded runtime against a fresh private bus,
+/// whose address is available through `bus_address()`. Nothing touches the
+/// environment, so tests run in parallel. Returns without running `f` if
+/// `dbus-daemon` is absent.
 pub fn with_private_bus<F, Fut>(f: F)
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<Output = ()>,
 {
-    let _guard: MutexGuard<'_, ()> = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let Some(bus) = PrivateBus::start() else {
         eprintln!("SKIP: dbus-daemon not available; private-bus test not run");
         return;
     };
     let real = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok();
     assert_ne!(real.as_deref(), Some(bus.address.as_str()));
-    // SAFETY: serialized by SERIAL; no other thread reads the environment
-    // while a test body is not running.
-    unsafe { std::env::set_var("DBUS_SESSION_BUS_ADDRESS", &bus.address) };
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(4)
         .enable_all()
         .build()
         .unwrap();
-    rt.block_on(f());
+    rt.block_on(BUS.scope(bus.address.clone(), f()));
     rt.shutdown_timeout(Duration::from_secs(2));
     drop(bus);
 }
@@ -348,7 +358,7 @@ impl FakeRazer {
 
     /// Starts a daemon reusing an existing state (simulated restart).
     pub async fn start_with_state(state: Arc<Mutex<FakeState>>) -> Self {
-        let conn = zbus::connection::Builder::session()
+        let conn = zbus::connection::Builder::address(bus_address().as_str())
             .build()
             .await
             .expect("connect fake daemon to private bus");

@@ -47,12 +47,22 @@ impl AppCore {
 
     pub async fn device(&self, id: &str) -> TuxResult<Device> {
         validate_device_id(id)?;
-        self.provider
+        if let Some(d) = self
+            .provider
             .list_devices()
             .await?
             .into_iter()
             .find(|d| d.id == id)
-            .ok_or_else(|| TuxError::new(ErrorKind::NotFound, format!("Device '{id}' not found")))
+        {
+            return Ok(d);
+        }
+        // Let the provider tell an unplugged device (`Disconnected`) from an
+        // unknown id (`NotFound`).
+        let not_found = || TuxError::new(ErrorKind::NotFound, format!("Device '{id}' not found"));
+        match self.provider.device_state(id).await {
+            Err(e) => Err(e),
+            Ok(_) => Err(not_found()),
+        }
     }
 
     pub async fn device_state(&self, id: &str) -> TuxResult<DeviceState> {
@@ -227,6 +237,17 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(e.kind, ErrorKind::NotFound);
+    }
+
+    #[tokio::test]
+    async fn unplugged_device_is_disconnected() {
+        let (m, core, _d) = setup();
+        m.disconnect(fixtures::COBRA_ID);
+        let e = core
+            .apply_setting(fixtures::COBRA_ID, &SettingChange::PollRate { hz: 500 })
+            .await
+            .unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Disconnected);
     }
 
     #[tokio::test]

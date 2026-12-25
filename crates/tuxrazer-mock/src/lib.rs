@@ -5,6 +5,7 @@ pub mod fixtures;
 
 use async_trait::async_trait;
 use futures_core::stream::BoxStream;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::broadcast;
 use tuxrazer_core::validate::validate_change;
@@ -23,6 +24,8 @@ pub struct MockDevice {
 struct Inner {
     available: bool,
     devices: Vec<MockDevice>,
+    /// Every id ever present, to tell "unplugged" from "never existed".
+    seen: BTreeSet<DeviceId>,
 }
 
 /// Mock backend. Cloning shares the same state.
@@ -49,6 +52,7 @@ impl MockProvider {
         Self {
             inner: Arc::new(Mutex::new(Inner {
                 available: true,
+                seen: devices.iter().map(|d| d.device.id.clone()).collect(),
                 devices,
             })),
             tx,
@@ -93,6 +97,7 @@ impl MockProvider {
         {
             let mut g = self.lock();
             g.devices.retain(|d| d.device.id != device.id);
+            g.seen.insert(device.id.clone());
             g.devices.push(dev);
         }
         self.emit(DeviceEvent::Added { device });
@@ -136,14 +141,18 @@ impl MockProvider {
         if !g.available {
             return Err(unavailable());
         }
-        let d = g
-            .devices
-            .iter_mut()
-            .find(|d| d.device.id == id)
-            .ok_or_else(|| {
-                TuxError::new(ErrorKind::NotFound, format!("Device '{id}' not found"))
-            })?;
-        f(d)
+        let was_seen = g.seen.contains(id);
+        match g.devices.iter_mut().find(|d| d.device.id == id) {
+            Some(d) => f(d),
+            None if was_seen => Err(TuxError::new(
+                ErrorKind::Disconnected,
+                "The device is no longer available",
+            )),
+            None => Err(TuxError::new(
+                ErrorKind::NotFound,
+                format!("Device '{id}' not found"),
+            )),
+        }
     }
 }
 

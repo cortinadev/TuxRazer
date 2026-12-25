@@ -100,7 +100,8 @@ async fn apply_with_backend_down_or_device_gone() {
         .apply_setting(fixtures::HUNTSMAN_ID, &SettingChange::PollRate { hz: 500 })
         .await
         .unwrap_err();
-    assert_eq!(e.kind, ErrorKind::NotFound);
+    // An unplugged device is `Disconnected` (QA round 1, bug 3).
+    assert_eq!(e.kind, ErrorKind::Disconnected);
 }
 
 #[tokio::test]
@@ -215,7 +216,8 @@ async fn select_provider_by_env_value() {
         (Some(""), "openrazer"),
         (Some("openrazer"), "openrazer"),
         (Some("bogus"), "openrazer"),
-        (Some("MOCK"), "openrazer"),
+        // Case-insensitive since QA round 1.
+        (Some("MOCK"), "mock"),
     ] {
         assert_eq!(tuxrazer_lib::select_provider(v).name(), name, "{v:?}");
     }
