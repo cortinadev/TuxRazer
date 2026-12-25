@@ -24,8 +24,8 @@ tempfile = "3"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 roxmltree = "0.21"
-tauri = { version = "2", features = ["tray-icon"] }
-tauri-build = { version = "2", features = [] }
+tauri = { version = "2.13", features = ["tray-icon"] }
+tauri-build = { version = "2.8", features = [] }
 tuxrazer-core = { path = "crates/tuxrazer-core" }
 tuxrazer-diag = { path = "crates/tuxrazer-diag" }
 tuxrazer-mock = { path = "crates/tuxrazer-mock" }
