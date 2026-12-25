@@ -3415,7 +3415,7 @@ dependencies = [
 
 [[package]]
 name = "tuxrazer"
-version = "0.1.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "futures-util",
  "serde",
@@ -3435,7 +3435,7 @@ dependencies = [
 
 [[package]]
 name = "tuxrazer-core"
-version = "0.1.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "async-trait",
  "dirs",
@@ -3449,7 +3449,7 @@ dependencies = [
 
 [[package]]
 name = "tuxrazer-diag"
-version = "0.1.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3460,7 +3460,7 @@ dependencies = [
 
 [[package]]
 name = "tuxrazer-mock"
-version = "0.1.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "async-trait",
  "futures-core",
@@ -3471,7 +3471,7 @@ dependencies = [
 
 [[package]]
 name = "tuxrazer-openrazer"
-version = "0.1.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "async-trait",
  "futures-core",

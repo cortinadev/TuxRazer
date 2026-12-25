@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Builds TuxRazer from a git tag (v$pkgver).
+# Builds TuxRazer from a git tag ($_tag).
 #
 # Regenerate .SRCINFO after every change to this file:
 #   makepkg --printsrcinfo > .SRCINFO
@@ -11,7 +11,8 @@
 #   - src-tauri/icons/ holds the generic app icon (no Razer logos or product images)
 
 pkgname=tuxrazer
-pkgver=0.1.0
+pkgver=0.1.0rc1
+_tag=v0.1.0-rc.1
 pkgrel=1
 pkgdesc='Configure Razer peripherals through OpenRazer (unofficial)'
 arch=('x86_64' 'aarch64')
@@ -20,7 +21,7 @@ license=('GPL-3.0-or-later')
 depends=('webkit2gtk-4.1' 'gtk3' 'libappindicator-gtk3')
 makedepends=('git' 'rust' 'cargo-tauri' 'nodejs' 'pnpm')
 optdepends=('openrazer-daemon: device backend')
-source=("$pkgname::git+$url.git#tag=v$pkgver")
+source=("$pkgname::git+$url.git#tag=$_tag")
 sha256sums=('SKIP')
 
 _appid=io.github.cortinadev.TuxRazer
