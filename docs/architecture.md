@@ -58,7 +58,7 @@ Commands (from `crates/tuxrazer-core/src/ipc.rs`; every command rejects with a s
 | `apply_profile` | `{ profileId: string, deviceId: string }` | `ApplyReport` |
 | `profile_from_device` | `{ deviceId: string, name: string }` | `Profile` (not saved) |
 
-Event `tuxrazer://device-event` carries a `DeviceEvent`: `added`, `removed`, `stateChanged`, `backendDown`, `backendUp`. Backend selection: env `TUXRAZER_PROVIDER` = `openrazer` (default) or `mock`.
+Event `tuxrazer://device-event` carries a `DeviceEvent`: `added`, `removed`, `stateChanged`, `backendDown`, `backendUp`. Backend selection: env `TUXRAZER_PROVIDER` = `openrazer` (default) or `mock`, case-insensitive.
 
 ### TypeScript bindings
 
@@ -70,7 +70,7 @@ For each device object (`/org/razer/device/<serial>`) the provider calls D-Bus i
 
 ## Error model
 
-Every failure crosses the boundary as `TuxError { kind, message, detail }`. `message` is user-presentable; raw daemon output (such as Python tracebacks) goes to `detail`. Kinds: `backendUnavailable` (daemon not on the bus), `permissionDenied`, `unsupported`, `disconnected` (device gone or asleep), `invalid` (validation failure), `notFound`, `timeout`, `io`, `internal`. D-Bus calls time out after 5 s and the connection after 3 s.
+Every failure crosses the boundary as `TuxError { kind, message, detail }`. `message` is user-presentable; raw daemon output (such as Python tracebacks) goes to `detail`. Kinds: `backendUnavailable` (daemon not on the bus), `permissionDenied`, `unsupported`, `disconnected` (device unplugged or asleep; also returned for a device that was seen and has since been removed), `invalid` (validation failure), `notFound` (only for an id that was never seen), `timeout`, `io`, `internal`. D-Bus calls time out after 5 s and the connection after 3 s.
 
 ## Event flow
 

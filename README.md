@@ -3,7 +3,7 @@
 An open-source Linux desktop app for configuring Razer peripherals through the [OpenRazer](https://github.com/openrazer/openrazer) daemon. Built with Tauri 2, React/TypeScript and Rust (zbus).
 
 > **Status: pre-release / early development. There is no stable release yet.**
-> Nothing has been validated on physical hardware so far. See [`docs/compatibility.md`](docs/compatibility.md).
+> Physical validation is limited to a Huntsman V2 TKL and a Mouse Dock Pro (detection, capabilities, state reads, a few reversible writes, daemon restart recovery); everything else is untested. See [`docs/compatibility.md`](docs/compatibility.md).
 
 TuxRazer is an independent project. "Razer" is a trademark of Razer Inc. This project is not affiliated with or endorsed by Razer. No Razer logos or product images are used.
 
@@ -20,7 +20,13 @@ TuxRazer is an independent project. "Razer" is a trademark of Razer Inc. This pr
 
 ## Screenshots
 
-There are no real screenshots yet. They will be added once the app has been run against real devices.
+Real app on the OpenRazer backend with a physical Huntsman V2 TKL:
+
+![TuxRazer on the OpenRazer backend with a Huntsman V2 TKL](docs/screenshots/devices-openrazer.png)
+
+Mock mode (fake device fixtures, no hardware):
+
+![TuxRazer in mock mode](docs/screenshots/devices-mock.png)
 
 ## Quick start (from source, Arch/CachyOS)
 
@@ -58,7 +64,7 @@ Mock devices are fixtures, not evidence that real hardware works.
 - No DPI stage editing (only switching the active stage), no key remapping or macros, no custom per-key matrix effects.
 - Devices that report DPI only through `availableDPI` are not handled yet.
 - Wave direction and the idle/low-battery ranges follow OpenRazer conventions and are not yet confirmed on hardware.
-- Hotplug has been tested against the mock and unit tests only, not physically.
+- Daemon restart recovery was validated on hardware; physical USB unplug/replug has not been tested. Hotplug otherwise has been tested against the mock, a fake D-Bus daemon and unit tests.
 - Linux only. Arch/CachyOS is the primary target; Debian/Ubuntu and Fedora packages come from CI bundles.
 
 ## Privacy and security
