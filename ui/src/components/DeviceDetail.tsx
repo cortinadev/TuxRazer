@@ -103,11 +103,7 @@ export function DeviceDetail({ entry }: { entry: DeviceEntry }) {
                 Reconnect or wake the device. Settings shown are the last known values and cannot be
                 changed until it is back.
               </p>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => void store.refreshDevice(device.id)}
-              >
+              <button type="button" className="btn btn-secondary" onClick={() => void store.load()}>
                 Check again
               </button>
             </div>

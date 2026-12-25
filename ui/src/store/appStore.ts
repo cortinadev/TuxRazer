@@ -159,7 +159,6 @@ export class AppStore {
         state,
         stateError: null,
         loadingState: false,
-        connected: true,
       }));
       return state;
     } catch (err) {
@@ -177,7 +176,9 @@ export class AppStore {
   applySetting = async (id: string, change: SettingChange): Promise<DeviceState> => {
     try {
       const state = await this.api.applySetting(id, change);
-      this.updateEntry(id, (e) => ({ ...e, state, stateError: null, connected: true }));
+      // Connection state is owned by events and list refreshes: a write that
+      // resolves after the device was removed must not resurrect it.
+      this.updateEntry(id, (e) => (e.connected ? { ...e, state, stateError: null } : e));
       return state;
     } catch (err) {
       const e = toTuxError(err);

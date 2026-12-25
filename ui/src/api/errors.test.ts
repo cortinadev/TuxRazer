@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { TuxApiError, toTuxError } from "./errors";
+import { GENERIC_MESSAGE, TuxApiError, toTuxError } from "./errors";
 import { selectApiKind } from "./index";
 
 describe("toTuxError", () => {
@@ -19,8 +19,8 @@ describe("toTuxError", () => {
   it("wraps plain strings, Errors and junk as internal", () => {
     expect(toTuxError("boom").toJSON()).toEqual({
       kind: "internal",
-      message: "boom",
-      detail: null,
+      message: GENERIC_MESSAGE,
+      detail: "boom",
     });
     expect(toTuxError(new Error("bad")).kind).toBe("internal");
     expect(toTuxError(42).message).toBe("Unknown error");
