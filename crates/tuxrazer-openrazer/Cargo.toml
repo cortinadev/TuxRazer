@@ -1,0 +1,19 @@
+[package]
+name = "tuxrazer-openrazer"
+description = "OpenRazer D-Bus device provider for TuxRazer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+tuxrazer-core.workspace = true
+async-trait.workspace = true
+futures-core.workspace = true
+futures-util.workspace = true
+roxmltree.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+zbus.workspace = true

@@ -123,6 +123,9 @@ pub fn check_profile(p: &Profile) -> TuxResult<()> {
 
 // ----------------------------------------------------------------- store
 
+/// A profile file that could not be loaded, with the reason.
+pub type SkippedProfile = (PathBuf, TuxError);
+
 /// Directory of `<id>.json` profile files with atomic writes.
 #[derive(Debug, Clone)]
 pub struct ProfileStore {
@@ -155,7 +158,7 @@ impl ProfileStore {
     }
 
     /// All readable profiles sorted by name; unreadable files are reported separately.
-    pub fn list_detailed(&self) -> TuxResult<(Vec<Profile>, Vec<(PathBuf, TuxError)>)> {
+    pub fn list_detailed(&self) -> TuxResult<(Vec<Profile>, Vec<SkippedProfile>)> {
         let entries = match fs::read_dir(&self.dir) {
             Ok(e) => e,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((vec![], vec![])),
@@ -187,7 +190,7 @@ impl ProfileStore {
                 Err(e) => bad.push((path, e)),
             }
         }
-        ok.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        ok.sort_by_key(|p| p.name.to_lowercase());
         Ok((ok, bad))
     }
 
