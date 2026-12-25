@@ -52,6 +52,12 @@ Run one crate: `cargo test -p tuxrazer-diag`. `pnpm -C ui format` fixes formatti
 
 `tuxrazer-mock` implements `DeviceProvider` in memory with three fixtures (Huntsman V2 TKL, Mouse Dock Pro, Cobra HyperSpeed) and hooks to simulate hotplug, daemon loss and state changes. `AppCore` is written to be testable against it without Tauri (`src-tauri/src/core.rs` tests). The UI has its own TypeScript mock (`ui/src/api/mock.ts`) with a developer toolbar. Fixtures are not evidence of hardware support.
 
+## OpenRazer provider tests
+
+`OpenRazerProvider::with_address(addr)` connects to a given D-Bus address instead of the session bus, so tests never touch the real one. `crates/tuxrazer-openrazer/tests/fake_daemon.rs` starts a private `dbus-daemon` with a fake `org.razer` service. If `dbus-daemon` is not installed these tests print `SKIP` and pass without running. `TUXRAZER_PROVIDER` is case-insensitive.
+
+A read-only hardware check (plus reversible writes and a daemon restart watch, on real devices only) is available as `cargo run -p tuxrazer-openrazer --example hw_validate`; read the example before running it.
+
 ## Regenerating bindings
 
 After changing any type with `#[ts(export)]` in `tuxrazer-core`:

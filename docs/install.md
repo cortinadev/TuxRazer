@@ -59,7 +59,7 @@ TUXRAZER_PROVIDER=mock cargo tauri dev   # same, with fake devices (no OpenRazer
 cargo tauri build                        # release build and bundles in target/release/bundle/
 ```
 
-`TUXRAZER_PROVIDER` accepts `openrazer` (default) or `mock`; anything else falls back to `openrazer` with a warning. Log verbosity follows `RUST_LOG` (default `info`).
+`TUXRAZER_PROVIDER` accepts `openrazer` (default) or `mock`, case-insensitive; anything else falls back to `openrazer` with a warning. Log verbosity follows `RUST_LOG` (default `info`).
 
 `tauri.conf.json` lists `deb`, `rpm` and `appimage` bundle targets. Build one with `cargo tauri build --bundles deb`.
 

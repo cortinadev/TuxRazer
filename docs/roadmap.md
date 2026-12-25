@@ -11,10 +11,18 @@ TuxRazer is pre-release. Status below reflects the repository, not a promise of 
 | OpenRazer diagnostics with per-distro, non-executed fix commands | Done |
 | CI (fmt, clippy, tests, UI lint/typecheck/test/build, bindings drift, bundles, Arch, cargo-deny advisory) | Done |
 | Packaging: Arch PKGBUILD, deb/AppImage CI bundles, desktop file and metainfo | Done |
-| QA round 1 (automated and review) | In progress |
-| Physical validation on real devices (see [compatibility](compatibility.md)) | In progress |
+| QA round 1 and its fixes (PRs #5, #6, #7): contract, provider, fake D-Bus daemon, UI and app-core tests | Done |
+| Partial physical validation: Huntsman V2 TKL and Mouse Dock Pro, reads and a few reversible writes, daemon restart (see [compatibility](compatibility.md)) | Done |
+| Remaining physical validation: poll-rate and other effect writes, Dock writes, USB unplug/replug, wireless mice | In progress |
 | Documentation (this set) | In progress |
-| Release candidate | Next. No stable release before physical validation, licence and security review |
+| v0.1.0-rc.1 (pre-release) | Next, see below. Not a stable release; No stable release before physical validation, licence and security review |
+
+## v0.1.0-rc.1 (pre-release)
+
+- **Included:** device detection and hotplug via OpenRazer, capability-driven DPI, polling rate, lighting, battery and power cards, profiles with diff-apply, diagnostics with copyable fix commands, optional tray, mock mode, deb/AppImage CI bundles and the Arch PKGBUILD.
+- **Validated on hardware:** only what [compatibility.md](compatibility.md) lists (Huntsman V2 TKL, Mouse Dock Pro, daemon restart).
+- **Known gaps:** those below. In short, no DPI stage editing, no `availableDPI` devices, unconfirmed wave direction and idle/battery ranges, no physical unplug/replug test, no mouse or wireless hardware tested.
+- **Not a stable release.** A stable 1.0 needs broader physical validation plus licence and security review.
 
 ## Known gaps
 
@@ -22,7 +30,7 @@ TuxRazer is pre-release. Status below reflects the repository, not a promise of 
 - **`availableDPI` devices:** devices that report DPI through an available-DPI list are not mapped yet.
 - **Wave direction:** the left/right values (right 1, left 2) follow OpenRazer conventions and are unconfirmed on hardware.
 - **Idle and low-battery ranges:** fixed at 60 to 900 s and 5 to 25 %, taken from driver conventions; not confirmed on hardware.
-- **Hotplug:** covered by the mock and unit tests, not tested with physical plug/unplug.
+- **Hotplug:** covered by the mock, a fake D-Bus daemon and a real daemon restart; physical USB plug/unplug is not tested.
 - **Sleeping wireless devices:** reads can time out; behaviour on real wireless hardware is untested.
 - **Fedora and openSUSE builds** are not covered by CI.
 
