@@ -83,7 +83,7 @@ The provider does not poll; polling is an app-layer concern (`provider.rs`).
 
 ## Profiles
 
-Profiles are one JSON file each in `$XDG_CONFIG_HOME/tuxrazer/profiles/` (falling back to `~/.config`), with `schemaVersion` and migration on load. Limits: 1 MiB per file, 128-character names, 256 settings. Ids are `[A-Za-z0-9_-]`, 1 to 64 characters, so they cannot form paths. Unreadable files are skipped with a warning rather than failing the list.
+Profiles are one JSON file each in `$XDG_CONFIG_HOME/tuxrazer/profiles/` (falling back to `~/.config`), with a `schemaVersion` (currently 1). A migration hook exists but no migrations are needed yet; files from a newer version are rejected as unsupported. Limits: 1 MiB per file, 128-character names, 256 settings. Ids are `[A-Za-z0-9_-]`, 1 to 64 characters, so they cannot form paths. Unreadable files are skipped with a warning rather than failing the list.
 
 A profile holds the desired settings and the device it targets (serial, falling back to VID:PID model). **Diff-apply:** `apply_profile` reads the device's current state and splits the profile's settings into those that must be written and those already in effect (`unchanged`, brightness compared with a 0.5 tolerance). Only the first group is written, each one validated first. Failures are reported per setting in `ApplyReport.failed` without aborting the rest. `profile_from_device` builds a profile from the current state without saving it.
 
