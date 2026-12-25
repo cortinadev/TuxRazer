@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# TuxRazer CI.
+#
+# The `detect` job checks which parts of the tree exist (`ui/package.json`,
+# `src-tauri/Cargo.toml`). Jobs that need a missing part are skipped instead
+# of failing, so the workflow is green while the app is still being built up.
+# Job-level `if:` cannot call hashFiles(), hence the separate job.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  detect:
+    runs-on: ubuntu-24.04
+    outputs:
+      ui: ${{ steps.tree.outputs.ui }}
+      tauri: ${{ steps.tree.outputs.tauri }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tree
+        run: |
+          echo "ui=${{ hashFiles('ui/package.json') != '' }}" >> "$GITHUB_OUTPUT"
+          echo "tauri=${{ hashFiles('src-tauri/Cargo.toml') != '' }}" >> "$GITHUB_OUTPUT"
+
+  rust:
+    needs: detect
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tauri system dependencies
+        if: needs.detect.outputs.tauri == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      # tauri::generate_context!() embeds frontendDist (../ui/dist) at compile
+      # time; a placeholder is enough for clippy and tests.
+      - name: Placeholder ui/dist
+        run: mkdir -p ui/dist && test -f ui/dist/index.html || echo '<!doctype html><title>TuxRazer</title>' > ui/dist/index.html
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  ui:
+    needs: detect
+    if: needs.detect.outputs.ui == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # pnpm/action-setup errors if a version is given both here and in
+      # "packageManager", or in neither; pick whichever applies.
+      - id: pm
+        run: echo "pinned=$(grep -q '"packageManager"' ui/package.json && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.pm.outputs.pinned == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+      - if: steps.pm.outputs.pinned != 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm -C ui install --frozen-lockfile
+      - run: pnpm -C ui format:check
+      - run: pnpm -C ui lint
+      - run: pnpm -C ui typecheck
+      - run: pnpm -C ui test
+      - run: pnpm -C ui build
+
+  bindings-drift:
+    needs: detect
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: bindings
+      # ts-rs regenerates ui/src/bindings (TS_RS_EXPORT_DIR in .cargo/config.toml).
+      - run: cargo test -p tuxrazer-core --locked
+      - name: Fail if generated bindings differ from the committed ones
+        run: |
+          git status --porcelain ui/src/bindings
+          git diff --exit-code ui/src/bindings
+          test -z "$(git status --porcelain --untracked-files=all ui/src/bindings)" \
+            || { echo "::error::ui/src/bindings is stale; run 'cargo test -p tuxrazer-core' and commit"; exit 1; }
+
+  bundle:
+    needs: [detect, rust, ui]
+    if: needs.detect.outputs.tauri == 'true' && needs.detect.outputs.ui == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tauri system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: bundle
+      # pnpm/action-setup errors if a version is given both here and in
+      # "packageManager", or in neither; pick whichever applies.
+      - id: pm
+        run: echo "pinned=$(grep -q '"packageManager"' ui/package.json && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.pm.outputs.pinned == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+      - if: steps.pm.outputs.pinned != 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+      - run: pnpm -C ui install --frozen-lockfile
+      - name: Cache tauri-cli
+        id: tauri-cli
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-tauri
+          key: tauri-cli-2-${{ runner.os }}
+      - name: Install tauri-cli
+        if: steps.tauri-cli.outputs.cache-hit != 'true'
+        run: cargo install tauri-cli --version '^2' --locked
+      # beforeBuildCommand in tauri.conf.json builds the UI.
+      - run: cargo tauri build --bundles deb,appimage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuxrazer-linux-bundles
+          path: |
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+  # Arch Linux (and CachyOS) is the primary target distro.
+  arch:
+    needs: detect
+    runs-on: ubuntu-24.04
+    container: archlinux:latest
+    steps:
+      - name: Install toolchain and system libraries
+        run: |
+          pacman -Syu --noconfirm --needed git base-devel rust webkit2gtk-4.1 nodejs pnpm
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: arch
+      - name: Placeholder ui/dist
+        run: mkdir -p ui/dist && test -f ui/dist/index.html || echo '<!doctype html><title>TuxRazer</title>' > ui/dist/index.html
+      - run: cargo test --workspace --locked
+
+  cargo-deny:
+    runs-on: ubuntu-24.04
+    # Advisory until the dependency tree settles.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          # --config is a global option, so it goes in "arguments".
+          arguments: --config packaging/deny.toml
