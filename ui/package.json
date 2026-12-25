@@ -4,6 +4,7 @@
   "version": "0.0.0",
   "license": "GPL-3.0-or-later",
   "type": "module",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "vite",
     "build": "pnpm typecheck && vite build",
