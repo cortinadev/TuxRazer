@@ -567,6 +567,11 @@ pub fn map_zbus_error(e: &zbus::Error) -> TuxError {
             zbus::fdo::Error::ZBus(inner) => map_zbus_error(inner),
             other => map_error_name(other.name().as_str(), other.description().unwrap_or("")),
         },
+        zbus::Error::InputOutput(io) if io.kind() == std::io::ErrorKind::TimedOut => TuxError::new(
+            ErrorKind::Timeout,
+            "The OpenRazer daemon did not answer in time",
+        )
+        .with_detail(e.to_string()),
         zbus::Error::InputOutput(_)
         | zbus::Error::Connection(..)
         | zbus::Error::Handshake(_)
@@ -1055,6 +1060,10 @@ mod tests {
         assert_eq!(map_zbus_error(&e).kind, ErrorKind::Disconnected);
         let e = zbus::Error::InputOutput(std::sync::Arc::new(std::io::Error::other("x")));
         assert_eq!(map_zbus_error(&e).kind, ErrorKind::BackendUnavailable);
+        let e = zbus::Error::InputOutput(std::sync::Arc::new(std::io::Error::from(
+            std::io::ErrorKind::TimedOut,
+        )));
+        assert_eq!(map_zbus_error(&e).kind, ErrorKind::Timeout);
         assert_eq!(
             map_zbus_error(&zbus::Error::InvalidReply).kind,
             ErrorKind::Internal

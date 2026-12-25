@@ -2,9 +2,8 @@
 //! QA round 1: `OpenRazerProvider` against a fake `org.razer` service on a
 //! private `dbus-daemon`. Never touches the user's session bus.
 //!
-//! The provider has no connection-injection seam (it calls
-//! `zbus::connection::Builder::session()`), so each test points
-//! `DBUS_SESSION_BUS_ADDRESS` at its own private bus; tests are serialized.
+//! Each test gets its own private bus; the provider and the fake daemon
+//! connect to it by address (`OpenRazerProvider::with_address`).
 
 mod support;
 
@@ -13,7 +12,6 @@ use futures_util::StreamExt;
 use std::time::{Duration, Instant};
 use support::*;
 use tuxrazer_core::*;
-use tuxrazer_openrazer::OpenRazerProvider;
 
 const GREEN: Rgb = Rgb { r: 0, g: 255, b: 0 };
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
@@ -42,7 +40,7 @@ fn find<'a>(devs: &'a [Device], id: &str) -> &'a Device {
 fn enumeration_and_capability_mapping() {
     with_private_bus(|| async {
         let fake = two_devices().await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         let status = p.status().await;
         assert!(status.available, "{status:?}");
         assert_eq!(status.version.as_deref(), Some("3.12.5"));
@@ -115,7 +113,7 @@ fn bad_serials_and_broken_devices_are_skipped() {
             st.order.insert(1, "has space".into());
             st.order.push("XX0000000000009".into()); // no object behind it
         }
-        let p = OpenRazerProvider::new();
+        let p = provider();
         let devs = p.list_devices().await.unwrap();
         let ids: Vec<_> = devs.iter().map(|d| d.id.as_str()).collect();
         assert_eq!(ids, vec![HUNTSMAN_SERIAL, DOCK_SERIAL]);
@@ -138,7 +136,7 @@ fn reads_map_to_device_state() {
             (MOUSE_SERIAL, FakeDevice::mouse()),
         ])
         .await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         let h = p.device_state(HUNTSMAN_SERIAL).await.unwrap();
         assert_eq!(h.poll_rate, Some(1000));
         assert_eq!(h.lighting.len(), 1);
@@ -211,7 +209,7 @@ fn dpi_stages_struct_reply() {
             R::StagesStruct(1, vec![(400, 400), (800, 800)]),
         );
         let _fake = FakeRazer::start(vec![(MOUSE_SERIAL, mouse)]).await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         let m = p.device_state(MOUSE_SERIAL).await.unwrap();
         assert_eq!(m.dpi, Some(Dpi { x: 1600, y: 1600 }));
         assert_eq!(
@@ -233,7 +231,7 @@ fn writes_call_the_right_method_with_the_right_args() {
             (MOUSE_SERIAL, FakeDevice::mouse()),
         ])
         .await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         let h = HUNTSMAN_SERIAL;
         let main = |effect| SettingChange::Effect {
             zone: LightingZone::Main,
@@ -455,7 +453,7 @@ fn invalid_or_unsupported_writes_never_reach_the_bus() {
             (DOCK_SERIAL, FakeDevice::dock()),
         ])
         .await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         p.list_devices().await.unwrap();
         fake.clear_calls();
         let cases = [
@@ -532,7 +530,7 @@ fn invalid_or_unsupported_writes_never_reach_the_bus() {
 fn daemon_errors_are_mapped_and_tracebacks_kept_out_of_message() {
     with_private_bus(|| async {
         let fake = two_devices().await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         p.list_devices().await.unwrap();
         let change = SettingChange::Brightness {
             zone: LightingZone::Main,
@@ -594,7 +592,7 @@ fn daemon_errors_are_mapped_and_tracebacks_kept_out_of_message() {
 fn read_failures() {
     with_private_bus(|| async {
         let fake = two_devices().await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         p.list_devices().await.unwrap();
 
         // One getter failing: best effort, the rest is still read.
@@ -643,7 +641,7 @@ fn read_failures() {
 #[test]
 fn daemon_absent_then_started() {
     with_private_bus(|| async {
-        let p = OpenRazerProvider::new();
+        let p = provider();
         let t = Instant::now();
         let e = p.list_devices().await.unwrap_err();
         assert_eq!(e.kind, ErrorKind::BackendUnavailable, "{e:?}");
@@ -674,7 +672,7 @@ fn daemon_absent_then_started() {
 /// error, how long it took, and how long the next (fast) call took.
 async fn slow_write() -> (TuxError, Duration, Duration) {
     let fake = two_devices().await;
-    let p = OpenRazerProvider::new();
+    let p = provider();
     p.list_devices().await.unwrap();
     fake.delay("setBrightness", Duration::from_secs(8));
     let t = Instant::now();
@@ -695,8 +693,7 @@ async fn slow_write() -> (TuxError, Duration, Duration) {
     (e, took, t.elapsed())
 }
 
-/// What happens today: the call is cut off after ~5 s and the provider
-/// recovers, but see `slow_reply_is_reported_as_timeout`.
+/// The call is cut off after ~5 s and the provider recovers.
 #[test]
 fn slow_reply_is_cut_off_and_provider_recovers() {
     with_private_bus(|| async {
@@ -713,13 +710,10 @@ fn slow_reply_is_cut_off_and_provider_recovers() {
     });
 }
 
-/// zbus's own `method_timeout` (also 5 s) fires before the provider's
-/// `tokio::time::timeout`, so the slow reply comes back as
-/// `zbus::Error::InputOutput(TimedOut)`, which `call()` treats as a dead bus:
-/// it drops the connection and `map_zbus_error` returns `BackendUnavailable`
-/// "Cannot connect to the D-Bus session bus".
+/// Fixed after QA round 1: zbus's `method_timeout` used to fire first and
+/// the slow reply came back as `BackendUnavailable` with the connection
+/// dropped.
 #[test]
-#[ignore = "BUG: slow daemon reply is reported as BackendUnavailable and drops the connection"]
 fn slow_reply_is_reported_as_timeout() {
     with_private_bus(|| async {
         let (e, _, _) = slow_write().await;
@@ -740,7 +734,7 @@ async fn wait_seeded(fake: &FakeRazer, before: usize) {
 fn device_added_and_removed_signals() {
     with_private_bus(|| async {
         let fake = two_devices().await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         let mut ev = p.events();
         wait_seeded(&fake, 0).await;
 
@@ -782,7 +776,7 @@ fn name_owner_changed_gives_backend_down_then_up() {
     with_private_bus(|| async {
         let fake = two_devices().await;
         let state = fake.state.clone();
-        let p = OpenRazerProvider::new();
+        let p = provider();
         let mut ev = p.events();
         wait_seeded(&fake, 0).await;
 
@@ -835,7 +829,7 @@ fn name_owner_changed_gives_backend_down_then_up() {
 fn events_stream_is_shared_by_clones_and_watcher_starts_once() {
     with_private_bus(|| async {
         let fake = two_devices().await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         let mut a = p.events();
         let mut b = p.clone().events();
         wait_seeded(&fake, 0).await;
@@ -854,13 +848,13 @@ fn events_stream_is_shared_by_clones_and_watcher_starts_once() {
 
 /// A device unplugged without the watcher running: the provider's cache
 /// still holds it, so a write reaches the bus and returns `Disconnected`
-/// (UnknownObject). After a refresh it is `NotFound`. The mock returns
-/// `NotFound` in both cases.
+/// (UnknownObject). After a refresh it is still `Disconnected` (it was seen
+/// before), matching the mock; `NotFound` is only for ids never seen.
 #[test]
 fn stale_cache_after_unplug() {
     with_private_bus(|| async {
         let fake = two_devices().await;
-        let p = OpenRazerProvider::new();
+        let p = provider();
         p.list_devices().await.unwrap();
         fake.unplug(DOCK_SERIAL).await;
         let change = SettingChange::Brightness {
@@ -871,6 +865,25 @@ fn stale_cache_after_unplug() {
         assert_eq!(e.kind, ErrorKind::Disconnected);
         p.list_devices().await.unwrap();
         let e = p.apply(DOCK_SERIAL, &change).await.unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Disconnected);
+        let e = p.apply("XX9999999999999", &change).await.unwrap_err();
         assert_eq!(e.kind, ErrorKind::NotFound);
+    });
+}
+
+/// At startup the UI's `list_devices` and the watcher's seeding run at the
+/// same time; each device must still be introspected only once.
+#[test]
+fn concurrent_enumeration_introspects_each_device_once() {
+    with_private_bus(|| async {
+        let fake = two_devices().await;
+        let p = provider();
+        let _ev = p.events();
+        let q = p.clone();
+        let (a, b) = tokio::join!(p.list_devices(), q.list_devices());
+        assert_eq!(a.unwrap().len(), 2);
+        assert_eq!(b.unwrap().len(), 2);
+        wait_seeded(&fake, 0).await;
+        assert_eq!(fake.calls("Introspect").len(), 2, "{:?}", fake.members());
     });
 }

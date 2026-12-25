@@ -46,8 +46,14 @@ impl Cached {
 }
 
 struct Shared {
+    /// Bus address; `None` means the session bus.
+    address: Option<String>,
     conn: tokio::sync::Mutex<Option<Connection>>,
     devices: Mutex<BTreeMap<String, Cached>>,
+    /// Every id ever enumerated, to tell "unplugged" from "never existed".
+    seen: Mutex<BTreeSet<String>>,
+    /// Serializes enumeration so concurrent callers share one introspection.
+    refresh_lock: tokio::sync::Mutex<()>,
     tx: broadcast::Sender<DeviceEvent>,
     watcher_started: AtomicBool,
 }
@@ -67,11 +73,24 @@ impl Default for OpenRazerProvider {
 impl OpenRazerProvider {
     /// Does no I/O; the bus is contacted lazily.
     pub fn new() -> Self {
+        Self::build(None)
+    }
+
+    /// Uses the bus at `address` (e.g. a private test bus) instead of the
+    /// session bus. Does no I/O.
+    pub fn with_address(address: &str) -> Self {
+        Self::build(Some(address.to_owned()))
+    }
+
+    fn build(address: Option<String>) -> Self {
         let (tx, _) = broadcast::channel(64);
         Self {
             shared: Arc::new(Shared {
+                address,
                 conn: tokio::sync::Mutex::new(None),
                 devices: Mutex::new(BTreeMap::new()),
+                seen: Mutex::new(BTreeSet::new()),
+                refresh_lock: tokio::sync::Mutex::new(()),
                 tx,
                 watcher_started: AtomicBool::new(false),
             }),
@@ -100,9 +119,13 @@ impl Shared {
         if let Some(c) = guard.as_ref() {
             return Ok(c.clone());
         }
-        let build = zbus::connection::Builder::session()
-            .method_timeout(CALL_TIMEOUT)
-            .build();
+        // No zbus method_timeout: calls are bounded by `CALL_TIMEOUT` in
+        // `call()`, which reports `Timeout` and keeps the connection.
+        let builder = match &self.address {
+            Some(a) => zbus::connection::Builder::address(a.as_str()),
+            None => zbus::connection::Builder::session(),
+        };
+        let build = builder.build();
         let conn = match tokio::time::timeout(CONNECT_TIMEOUT, build).await {
             Err(_) => {
                 return Err(TuxError::new(
@@ -137,7 +160,12 @@ impl Shared {
         let msg = match tokio::time::timeout(CALL_TIMEOUT, fut).await {
             Err(_) => return Err(timeout_err()),
             Ok(Err(e)) => {
-                if matches!(e, zbus::Error::InputOutput(_) | zbus::Error::Connection(..)) {
+                let fatal = match &e {
+                    zbus::Error::InputOutput(io) => io.kind() != std::io::ErrorKind::TimedOut,
+                    zbus::Error::Connection(..) => true,
+                    _ => false,
+                };
+                if fatal {
                     self.drop_connection().await;
                 }
                 return Err(map_zbus_error(&e));
@@ -250,6 +278,7 @@ impl Shared {
 
     /// Re-enumerates devices, reusing cached descriptions.
     async fn refresh(&self) -> TuxResult<Vec<Device>> {
+        let _guard = self.refresh_lock.lock().await;
         let serials: Vec<String> = self
             .call(ROOT_PATH, IFACE_DEVICES, "getDevices", &())
             .await?;
@@ -275,6 +304,10 @@ impl Shared {
             order.push(entry.device.clone());
             fresh.insert(serial, entry);
         }
+        self.seen
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .extend(fresh.keys().cloned());
         *self.cache() = fresh;
         Ok(order)
     }
@@ -285,10 +318,19 @@ impl Shared {
             return Ok(c);
         }
         self.refresh().await?;
-        self.cache()
-            .get(id)
-            .cloned()
-            .ok_or_else(|| TuxError::new(ErrorKind::NotFound, format!("Device '{id}' not found")))
+        if let Some(c) = self.cache().get(id).cloned() {
+            return Ok(c);
+        }
+        let was_seen = self
+            .seen
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(id);
+        Err(if was_seen {
+            TuxError::new(ErrorKind::Disconnected, "The device is no longer available")
+        } else {
+            TuxError::new(ErrorKind::NotFound, format!("Device '{id}' not found"))
+        })
     }
 
     async fn read_state(&self, c: &Cached) -> TuxResult<DeviceState> {
@@ -733,14 +775,7 @@ mod tests {
 
     #[tokio::test]
     async fn no_bus_is_unavailable_and_fast() {
-        // SAFETY: the only other test that reaches the bus is #[ignore]d.
-        unsafe {
-            std::env::set_var(
-                "DBUS_SESSION_BUS_ADDRESS",
-                "unix:path=/nonexistent/tuxrazer-test-bus",
-            )
-        };
-        let p = OpenRazerProvider::new();
+        let p = OpenRazerProvider::with_address("unix:path=/nonexistent/tuxrazer-test-bus");
         let t = std::time::Instant::now();
         let e = p.list_devices().await.unwrap_err();
         assert_eq!(e.kind, ErrorKind::BackendUnavailable);
