@@ -18,3 +18,8 @@ serde.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 zbus = { workspace = true, features = ["proxy"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
+zbus = { workspace = true, features = ["proxy"] }

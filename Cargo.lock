@@ -3478,6 +3478,7 @@ dependencies = [
  "futures-util",
  "roxmltree",
  "serde",
+ "tempfile",
  "tokio",
  "tracing",
  "tuxrazer-core",
