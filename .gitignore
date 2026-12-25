@@ -1,0 +1,19 @@
+# Rust
+/target/
+**/target/
+# Node / frontend
+node_modules/
+ui/dist/
+*.tsbuildinfo
+# Tauri
+src-tauri/gen/schemas/
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+# Local / secrets
+.env
+.env.*
+*.local
+.claude/settings.local.json
