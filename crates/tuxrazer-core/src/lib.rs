@@ -3,8 +3,10 @@
 //! and exported to the TypeScript UI.
 
 pub mod ipc;
+pub mod profiles;
 pub mod provider;
 pub mod types;
+pub mod validate;
 
 pub use provider::DeviceProvider;
 pub use types::*;

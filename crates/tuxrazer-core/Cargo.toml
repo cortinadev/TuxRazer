@@ -14,3 +14,8 @@ thiserror.workspace = true
 async-trait.workspace = true
 futures-core.workspace = true
 ts-rs.workspace = true
+dirs.workspace = true
+humantime.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
