@@ -1,0 +1,662 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// In-memory TuxApi for plain-browser development, tests and demos.
+// Devices are modeled on what OpenRazer reports (docs/research.md section 4.1);
+// they are simulations, not evidence that real hardware works.
+import type { ApplyReport } from "../bindings/ApplyReport";
+import type { BackendStatus } from "../bindings/BackendStatus";
+import type { Device } from "../bindings/Device";
+import type { DeviceEvent } from "../bindings/DeviceEvent";
+import type { DeviceState } from "../bindings/DeviceState";
+import type { DiagnosticCheck } from "../bindings/DiagnosticCheck";
+import type { DiagnosticReport } from "../bindings/DiagnosticReport";
+import type { Effect } from "../bindings/Effect";
+import type { ErrorKind } from "../bindings/ErrorKind";
+import type { Profile } from "../bindings/Profile";
+import type { SettingChange } from "../bindings/SettingChange";
+import { TuxApiError } from "./errors";
+import type { TuxApi } from "./types";
+
+export const MOCK_IDS = {
+  keyboard: "MOCK-KBD-0001",
+  dock: "MOCK-DOCK-0001",
+  mouse: "MOCK-MOUSE-0001",
+} as const;
+
+export interface MockControls {
+  /** Simulates the OpenRazer daemon stopping (true) or coming back (false). */
+  setDaemonDown(down: boolean): void;
+  /** Simulates the user lacking access to the daemon / devices. */
+  setPermissionDenied(denied: boolean): void;
+  /** Unplugs a device (emits `removed`). */
+  disconnect(id: string): void;
+  /** Plugs a previously disconnected device back in (emits `added`). */
+  reconnect(id: string): void;
+  /** Makes the next `apply_setting` reject with this error kind. */
+  failNextWrite(kind: ErrorKind | null): void;
+  /** Current simulation flags, for the dev toolbar. */
+  readonly flags: Readonly<MockFlags>;
+  /** Ids of all mock devices, connected or not. */
+  readonly allDeviceIds: readonly string[];
+}
+
+export interface MockFlags {
+  daemonDown: boolean;
+  permissionDenied: boolean;
+  disconnected: readonly string[];
+  failNext: ErrorKind | null;
+}
+
+export interface MockApi extends TuxApi {
+  readonly controls: MockControls;
+}
+
+export interface MockOptions {
+  /** Artificial latency per call, in ms (0 in tests). */
+  latencyMs?: number;
+  /** Clock for timestamps (tests may pin it). */
+  now?: () => Date;
+}
+
+const WHITE = { r: 255, g: 255, b: 255 };
+const INDIGO = { r: 143, g: 155, b: 255 };
+const AMBER = { r: 255, g: 176, b: 32 };
+
+function seedDevices(): Device[] {
+  return [
+    {
+      id: MOCK_IDS.keyboard,
+      name: "Huntsman V2 TKL (mock)",
+      kind: "keyboard",
+      vidPid: { vid: 0x1532, pid: 0x026b },
+      firmware: "v1.0 (mock)",
+      backend: "mock",
+      capabilities: {
+        dpi: null,
+        pollRates: [125, 250, 500, 1000, 2000, 4000, 8000],
+        battery: false,
+        chargingStatus: false,
+        idleTime: null,
+        lowBatteryThreshold: null,
+        lighting: [
+          {
+            zone: "main",
+            effects: [
+              "none",
+              "static",
+              "spectrum",
+              "wave",
+              "breathSingle",
+              "breathDual",
+              "breathRandom",
+              "reactive",
+              "starlightSingle",
+              "starlightDual",
+              "starlightRandom",
+            ],
+            brightness: true,
+          },
+        ],
+      },
+    },
+    {
+      id: MOCK_IDS.dock,
+      name: "Mouse Dock Pro (mock)",
+      kind: "accessory",
+      vidPid: { vid: 0x1532, pid: 0x00a4 },
+      firmware: null,
+      backend: "mock",
+      capabilities: {
+        dpi: null,
+        pollRates: [],
+        battery: false,
+        chargingStatus: false,
+        idleTime: null,
+        lowBatteryThreshold: null,
+        lighting: [
+          {
+            zone: "main",
+            effects: [
+              "none",
+              "static",
+              "spectrum",
+              "wave",
+              "breathSingle",
+              "breathDual",
+              "breathRandom",
+            ],
+            brightness: true,
+          },
+        ],
+      },
+    },
+    {
+      id: MOCK_IDS.mouse,
+      name: "Cobra HyperSpeed (mock)",
+      kind: "mouse",
+      vidPid: { vid: 0x1532, pid: 0x00db },
+      firmware: "v1.2 (mock)",
+      backend: "mock",
+      capabilities: {
+        dpi: { min: 100, max: 26000, step: 50, separateXy: true, maxStages: 5 },
+        pollRates: [125, 500, 1000],
+        battery: true,
+        chargingStatus: true,
+        idleTime: { min: 60, max: 900 },
+        lowBatteryThreshold: { min: 5, max: 25 },
+        lighting: [
+          { zone: "main", effects: ["none", "static", "spectrum", "wave"], brightness: true },
+          { zone: "logo", effects: ["none", "static", "spectrum", "wave"], brightness: true },
+        ],
+      },
+    },
+  ];
+}
+
+function seedStates(): Record<string, DeviceState> {
+  const empty: DeviceState = {
+    dpi: null,
+    dpiStages: null,
+    pollRate: null,
+    battery: null,
+    idleTime: null,
+    lowBatteryThreshold: null,
+    lighting: [],
+  };
+  return {
+    [MOCK_IDS.keyboard]: {
+      ...empty,
+      pollRate: 1000,
+      lighting: [{ zone: "main", brightness: 70, effect: { kind: "wave", direction: "right" } }],
+    },
+    [MOCK_IDS.dock]: {
+      ...empty,
+      lighting: [{ zone: "main", brightness: 50, effect: { kind: "static", color: INDIGO } }],
+    },
+    [MOCK_IDS.mouse]: {
+      ...empty,
+      dpi: { x: 1600, y: 1600 },
+      dpiStages: {
+        active: 2,
+        stages: [
+          { x: 800, y: 800 },
+          { x: 1600, y: 1600 },
+          { x: 3200, y: 3200 },
+          { x: 6400, y: 6400 },
+          { x: 12800, y: 12800 },
+        ],
+      },
+      pollRate: 1000,
+      battery: { percent: 72, charging: false },
+      idleTime: 300,
+      lowBatteryThreshold: 15,
+      lighting: [
+        { zone: "main", brightness: 80, effect: { kind: "spectrum" } },
+        // Logo effect not readable: OpenRazer reports "partial support" here.
+        { zone: "logo", brightness: 60, effect: null },
+      ],
+    },
+  };
+}
+
+function seedProfiles(now: string): Profile[] {
+  return [
+    {
+      schemaVersion: 1,
+      id: "mock-profile-night",
+      name: "Night (mock)",
+      deviceId: MOCK_IDS.keyboard,
+      vidPid: { vid: 0x1532, pid: 0x026b },
+      settings: [
+        { kind: "effect", zone: "main", effect: { kind: "static", color: AMBER } },
+        { kind: "brightness", zone: "main", value: 25 },
+        { kind: "pollRate", hz: 1000 },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      schemaVersion: 1,
+      id: "mock-profile-desk",
+      name: "Desk (mock)",
+      deviceId: MOCK_IDS.mouse,
+      vidPid: { vid: 0x1532, pid: 0x00db },
+      settings: [
+        { kind: "dpi", dpi: { x: 1600, y: 1600 } },
+        { kind: "pollRate", hz: 1000 },
+        { kind: "effect", zone: "logo", effect: { kind: "static", color: WHITE } },
+        // Not supported on this zone: shows up under "failed" when applied.
+        { kind: "effect", zone: "logo", effect: { kind: "breathSingle", color: WHITE } },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+}
+
+function clone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function speedRange(effect: Effect): [number, number] | null {
+  switch (effect.kind) {
+    case "reactive":
+      return [1, 4];
+    case "starlightSingle":
+    case "starlightDual":
+    case "starlightRandom":
+      return [1, 3];
+    default:
+      return null;
+  }
+}
+
+/** Mirrors `validate::validate_change` closely enough for UI development. */
+export function validateChange(device: Device, change: SettingChange): void {
+  const caps = device.capabilities;
+  const invalid = (msg: string) => new TuxApiError("invalid", msg);
+  const unsupported = (msg: string) => new TuxApiError("unsupported", msg);
+  switch (change.kind) {
+    case "dpi": {
+      if (!caps.dpi) throw unsupported("This device has no DPI setting.");
+      const { min, max, separateXy } = caps.dpi;
+      for (const v of [change.dpi.x, change.dpi.y]) {
+        if (!Number.isInteger(v) || v < min || v > max)
+          throw invalid(`DPI must be between ${min} and ${max}.`);
+      }
+      if (!separateXy && change.dpi.x !== change.dpi.y)
+        throw invalid("This device does not support separate X/Y DPI.");
+      return;
+    }
+    case "dpiStages": {
+      if (!caps.dpi?.maxStages) throw unsupported("This device has no DPI stages.");
+      const { stages, active } = change.stages;
+      if (stages.length === 0 || stages.length > caps.dpi.maxStages)
+        throw invalid(`Between 1 and ${caps.dpi.maxStages} stages are allowed.`);
+      if (active < 1 || active > stages.length) throw invalid("Active stage out of range.");
+      for (const s of stages) validateChange(device, { kind: "dpi", dpi: s });
+      return;
+    }
+    case "pollRate":
+      if (caps.pollRates.length === 0) throw unsupported("Polling rate is not configurable.");
+      if (!caps.pollRates.includes(change.hz)) throw invalid(`${change.hz} Hz is not supported.`);
+      return;
+    case "brightness": {
+      const zone = caps.lighting.find((z) => z.zone === change.zone);
+      if (!zone?.brightness) throw unsupported(`No brightness control for zone ${change.zone}.`);
+      if (!(change.value >= 0 && change.value <= 100)) throw invalid("Brightness must be 0–100.");
+      return;
+    }
+    case "effect": {
+      const zone = caps.lighting.find((z) => z.zone === change.zone);
+      if (!zone) throw unsupported(`No lighting zone ${change.zone}.`);
+      if (!zone.effects.includes(change.effect.kind))
+        throw unsupported(`Effect ${change.effect.kind} is not supported on zone ${change.zone}.`);
+      const range = speedRange(change.effect);
+      if (range && "speed" in change.effect) {
+        const s = change.effect.speed;
+        if (s < range[0] || s > range[1]) throw invalid(`Speed must be ${range[0]}–${range[1]}.`);
+      }
+      return;
+    }
+    case "idleTime": {
+      const r = caps.idleTime;
+      if (!r) throw unsupported("Idle time is not configurable.");
+      if (change.seconds < r.min || change.seconds > r.max)
+        throw invalid(`Idle time must be ${r.min}–${r.max} s.`);
+      return;
+    }
+    case "lowBatteryThreshold": {
+      const r = caps.lowBatteryThreshold;
+      if (!r) throw unsupported("Low-battery threshold is not configurable.");
+      if (change.percent < r.min || change.percent > r.max)
+        throw invalid(`Threshold must be ${r.min}–${r.max} %.`);
+      return;
+    }
+  }
+}
+
+function applyToState(state: DeviceState, change: SettingChange): DeviceState {
+  const next = clone(state);
+  switch (change.kind) {
+    case "dpi":
+      next.dpi = clone(change.dpi);
+      break;
+    case "dpiStages": {
+      next.dpiStages = clone(change.stages);
+      const active = change.stages.stages[change.stages.active - 1];
+      if (active) next.dpi = clone(active);
+      break;
+    }
+    case "pollRate":
+      next.pollRate = change.hz;
+      break;
+    case "brightness":
+    case "effect": {
+      let zone = next.lighting.find((z) => z.zone === change.zone);
+      if (!zone) {
+        zone = { zone: change.zone, brightness: null, effect: null };
+        next.lighting.push(zone);
+      }
+      if (change.kind === "brightness") zone.brightness = change.value;
+      else zone.effect = clone(change.effect);
+      break;
+    }
+    case "idleTime":
+      next.idleTime = change.seconds;
+      break;
+    case "lowBatteryThreshold":
+      next.lowBatteryThreshold = change.percent;
+      break;
+  }
+  return next;
+}
+
+/** True when `change` already matches `state` (nothing to write). */
+export function changeMatchesState(state: DeviceState, change: SettingChange): boolean {
+  switch (change.kind) {
+    case "dpi":
+      return sameJson(state.dpi, change.dpi);
+    case "dpiStages":
+      return sameJson(state.dpiStages, change.stages);
+    case "pollRate":
+      return state.pollRate === change.hz;
+    case "brightness":
+      return state.lighting.find((z) => z.zone === change.zone)?.brightness === change.value;
+    case "effect":
+      return sameJson(state.lighting.find((z) => z.zone === change.zone)?.effect, change.effect);
+    case "idleTime":
+      return state.idleTime === change.seconds;
+    case "lowBatteryThreshold":
+      return state.lowBatteryThreshold === change.percent;
+  }
+}
+
+export function createMockApi(options: MockOptions = {}): MockApi {
+  const latency = options.latencyMs ?? 0;
+  const now = options.now ?? (() => new Date());
+  const devices = seedDevices();
+  const states = seedStates();
+  const profiles = new Map(seedProfiles(now().toISOString()).map((p) => [p.id, p]));
+  const listeners = new Set<(e: DeviceEvent) => void>();
+  const flags: MockFlags = {
+    daemonDown: false,
+    permissionDenied: false,
+    disconnected: [],
+    failNext: null,
+  };
+  let profileSeq = 0;
+
+  const emit = (event: DeviceEvent) => {
+    for (const l of [...listeners]) l(clone(event));
+  };
+
+  const delay = () =>
+    latency > 0 ? new Promise<void>((r) => setTimeout(r, latency)) : Promise.resolve();
+
+  const status = (): BackendStatus =>
+    flags.daemonDown
+      ? {
+          backend: "mock",
+          available: false,
+          version: null,
+          detail: "Simulated: daemon is not running.",
+        }
+      : { backend: "mock", available: true, version: "mock-1", detail: null };
+
+  const requireDaemon = () => {
+    if (flags.daemonDown)
+      throw new TuxApiError(
+        "backendUnavailable",
+        "The OpenRazer daemon is not running.",
+        "Simulated by the mock backend.",
+      );
+  };
+  const requireAccess = () => {
+    requireDaemon();
+    if (flags.permissionDenied)
+      throw new TuxApiError(
+        "permissionDenied",
+        "You do not have permission to access Razer devices.",
+        "Simulated: user is not in the plugdev group.",
+      );
+  };
+  const connectedDevice = (id: string): Device => {
+    const device = devices.find((d) => d.id === id);
+    if (!device) throw new TuxApiError("notFound", `No device with id ${id}.`);
+    if (flags.disconnected.includes(id))
+      throw new TuxApiError("disconnected", `${device.name} is disconnected.`);
+    return device;
+  };
+  const getState = (id: string): DeviceState => {
+    const s = states[id];
+    if (!s) throw new TuxApiError("internal", `No state for ${id}.`);
+    return s;
+  };
+
+  const run = async <T>(fn: () => T): Promise<T> => {
+    await delay();
+    return clone(fn());
+  };
+
+  const writeSetting = (id: string, change: SettingChange): DeviceState => {
+    const device = connectedDevice(id);
+    validateChange(device, change);
+    if (flags.failNext) {
+      const kind = flags.failNext;
+      flags.failNext = null;
+      throw new TuxApiError(kind, `Simulated ${kind} error while writing.`, "mock failNextWrite");
+    }
+    const next = applyToState(getState(id), change);
+    states[id] = next;
+    return next;
+  };
+
+  const controls: MockControls = {
+    get flags() {
+      return { ...flags, disconnected: [...flags.disconnected] };
+    },
+    allDeviceIds: devices.map((d) => d.id),
+    setDaemonDown(down) {
+      if (flags.daemonDown === down) return;
+      flags.daemonDown = down;
+      emit(
+        down ? { kind: "backendDown", status: status() } : { kind: "backendUp", status: status() },
+      );
+    },
+    setPermissionDenied(denied) {
+      flags.permissionDenied = denied;
+    },
+    disconnect(id) {
+      if (flags.disconnected.includes(id) || !devices.some((d) => d.id === id)) return;
+      flags.disconnected = [...flags.disconnected, id];
+      if (!flags.daemonDown) emit({ kind: "removed", id });
+    },
+    reconnect(id) {
+      if (!flags.disconnected.includes(id)) return;
+      flags.disconnected = flags.disconnected.filter((d) => d !== id);
+      const device = devices.find((d) => d.id === id);
+      if (device && !flags.daemonDown) emit({ kind: "added", device });
+    },
+    failNextWrite(kind) {
+      flags.failNext = kind;
+    },
+  };
+
+  return {
+    kind: "mock",
+    controls,
+    backendStatus: () => run(status),
+    listDevices: () =>
+      run(() => {
+        requireAccess();
+        return devices.filter((d) => !flags.disconnected.includes(d.id));
+      }),
+    deviceState: (id) =>
+      run(() => {
+        requireAccess();
+        connectedDevice(id);
+        return getState(id);
+      }),
+    applySetting: (id, change) =>
+      run(() => {
+        requireAccess();
+        const next = writeSetting(id, change);
+        queueMicrotask(() => emit({ kind: "stateChanged", id, state: next }));
+        return next;
+      }),
+    runDiagnostics: () => run(() => diagnostics(flags, now())),
+    listProfiles: () =>
+      run(() => [...profiles.values()].sort((a, b) => a.name.localeCompare(b.name))),
+    saveProfile: (profile) =>
+      run(() => {
+        if (!profile.name.trim()) throw new TuxApiError("invalid", "Profile name is required.");
+        const stamp = now().toISOString();
+        const existing = profiles.get(profile.id);
+        const saved: Profile = {
+          ...clone(profile),
+          name: profile.name.trim(),
+          createdAt: existing?.createdAt ?? profile.createdAt,
+          updatedAt: stamp,
+        };
+        profiles.set(saved.id, saved);
+        return saved;
+      }),
+    deleteProfile: (id) =>
+      run(() => {
+        if (!profiles.delete(id)) throw new TuxApiError("notFound", "Profile not found.");
+      }),
+    applyProfile: (profileId, deviceId) =>
+      run(() => {
+        requireAccess();
+        const profile = profiles.get(profileId);
+        if (!profile) throw new TuxApiError("notFound", "Profile not found.");
+        connectedDevice(deviceId);
+        const report: ApplyReport = { applied: [], unchanged: [], failed: [] };
+        for (const change of profile.settings) {
+          if (changeMatchesState(getState(deviceId), change)) {
+            report.unchanged.push(change);
+            continue;
+          }
+          try {
+            writeSetting(deviceId, change);
+            report.applied.push(change);
+          } catch (err) {
+            const e = err instanceof TuxApiError ? err : new TuxApiError("internal", String(err));
+            report.failed.push({ change, error: e.toJSON() });
+          }
+        }
+        if (report.applied.length > 0) {
+          const state = getState(deviceId);
+          queueMicrotask(() => emit({ kind: "stateChanged", id: deviceId, state }));
+        }
+        return report;
+      }),
+    profileFromDevice: (deviceId, name) =>
+      run(() => {
+        requireAccess();
+        const device = connectedDevice(deviceId);
+        const s = getState(deviceId);
+        const settings: SettingChange[] = [];
+        if (s.dpi) settings.push({ kind: "dpi", dpi: s.dpi });
+        if (s.dpiStages) settings.push({ kind: "dpiStages", stages: s.dpiStages });
+        if (s.pollRate !== null) settings.push({ kind: "pollRate", hz: s.pollRate });
+        for (const z of s.lighting) {
+          if (z.effect) settings.push({ kind: "effect", zone: z.zone, effect: z.effect });
+          if (z.brightness !== null)
+            settings.push({ kind: "brightness", zone: z.zone, value: z.brightness });
+        }
+        if (s.idleTime !== null) settings.push({ kind: "idleTime", seconds: s.idleTime });
+        if (s.lowBatteryThreshold !== null)
+          settings.push({ kind: "lowBatteryThreshold", percent: s.lowBatteryThreshold });
+        const stamp = now().toISOString();
+        profileSeq += 1;
+        return {
+          schemaVersion: 1,
+          id: `mock-profile-${Date.now().toString(36)}-${profileSeq}`,
+          name,
+          deviceId,
+          vidPid: device.vidPid,
+          settings,
+          createdAt: stamp,
+          updatedAt: stamp,
+        } satisfies Profile;
+      }),
+    onDeviceEvent(handler) {
+      listeners.add(handler);
+      return () => listeners.delete(handler);
+    },
+  };
+}
+
+function diagnostics(flags: MockFlags, at: Date): DiagnosticReport {
+  const checks: DiagnosticCheck[] = [
+    {
+      id: "modules.loaded",
+      title: "OpenRazer kernel modules loaded",
+      status: "pass",
+      detail: "razerkbd, razermouse and razeraccessory are loaded (simulated).",
+      fix: null,
+    },
+    flags.daemonDown
+      ? {
+          id: "daemon.running",
+          title: "OpenRazer daemon running",
+          status: "fail",
+          detail: "openrazer-daemon is not on the session bus (simulated).",
+          fix: {
+            summary: "Start the daemon for your user session.",
+            commands: ["systemctl --user enable --now openrazer-daemon.service"],
+            requiresRoot: false,
+          },
+        }
+      : {
+          id: "daemon.running",
+          title: "OpenRazer daemon running",
+          status: "pass",
+          detail: "org.razer is available on the session bus (simulated).",
+          fix: null,
+        },
+    flags.permissionDenied
+      ? {
+          id: "user.plugdev",
+          title: "User is in the plugdev group",
+          status: "fail",
+          detail: "Your user is not a member of plugdev (simulated).",
+          fix: {
+            summary: "Add your user to plugdev, then log out and back in.",
+            commands: ['sudo gpasswd -a "$USER" plugdev'],
+            requiresRoot: true,
+          },
+        }
+      : {
+          id: "user.plugdev",
+          title: "User is in the plugdev group",
+          status: "pass",
+          detail: "Membership confirmed (simulated).",
+          fix: null,
+        },
+    {
+      id: "openrgb.conflict",
+      title: "No conflicting RGB software",
+      status: "warn",
+      detail: "OpenRGB is installed; running both may fight over lighting (simulated).",
+      fix: {
+        summary: "Close OpenRGB, or disable its Razer controllers, while using TuxRazer.",
+        commands: ["pkill -x openrgb"],
+        requiresRoot: false,
+      },
+    },
+    {
+      id: "dkms.status",
+      title: "DKMS module built for running kernel",
+      status: "skipped",
+      detail: "Skipped: modules are already loaded (simulated).",
+      fix: null,
+    },
+  ];
+  return { distro: "arch", checks, generatedAt: at.toISOString() };
+}

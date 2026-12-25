@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { describe, expect, it, vi } from "vitest";
+import type { DeviceEvent } from "../bindings/DeviceEvent";
+import { MOCK_IDS, createMockApi } from "./mock";
+
+const rejectsWith = async (p: Promise<unknown>, kind: string) => {
+  await expect(p).rejects.toMatchObject({ kind });
+};
+
+describe("mockApi", () => {
+  it("lists the three simulated devices with (mock) names", async () => {
+    const api = createMockApi();
+    const devices = await api.listDevices();
+    expect(devices.map((d) => d.kind)).toEqual(["keyboard", "accessory", "mouse"]);
+    for (const d of devices) expect(d.name).toMatch(/\(mock\)$/);
+    const mouse = devices.find((d) => d.id === MOCK_IDS.mouse);
+    expect(mouse?.capabilities.dpi).toMatchObject({ min: 100, max: 26000 });
+    expect(mouse?.capabilities.pollRates).toEqual([125, 500, 1000]);
+    expect(mouse?.capabilities.lighting.map((z) => z.zone)).toEqual(["main", "logo"]);
+    const dock = devices.find((d) => d.id === MOCK_IDS.dock);
+    expect(dock?.capabilities.pollRates).toEqual([]);
+    expect(dock?.capabilities.dpi).toBeNull();
+  });
+
+  it("applies a valid setting and returns the re-read state", async () => {
+    const api = createMockApi();
+    const state = await api.applySetting(MOCK_IDS.mouse, { kind: "dpi", dpi: { x: 800, y: 800 } });
+    expect(state.dpi).toEqual({ x: 800, y: 800 });
+    expect((await api.deviceState(MOCK_IDS.mouse)).dpi).toEqual({ x: 800, y: 800 });
+  });
+
+  it("returns copies, not live references", async () => {
+    const api = createMockApi();
+    const s = await api.deviceState(MOCK_IDS.mouse);
+    s.pollRate = 1;
+    expect((await api.deviceState(MOCK_IDS.mouse)).pollRate).toBe(1000);
+  });
+
+  it("validates against capabilities", async () => {
+    const api = createMockApi();
+    await rejectsWith(
+      api.applySetting(MOCK_IDS.mouse, { kind: "dpi", dpi: { x: 26001, y: 26001 } }),
+      "invalid",
+    );
+    await rejectsWith(api.applySetting(MOCK_IDS.mouse, { kind: "pollRate", hz: 8000 }), "invalid");
+    await rejectsWith(
+      api.applySetting(MOCK_IDS.dock, { kind: "pollRate", hz: 1000 }),
+      "unsupported",
+    );
+    await rejectsWith(
+      api.applySetting(MOCK_IDS.mouse, {
+        kind: "effect",
+        zone: "logo",
+        effect: { kind: "breathRandom" },
+      }),
+      "unsupported",
+    );
+    await rejectsWith(
+      api.applySetting(MOCK_IDS.keyboard, {
+        kind: "effect",
+        zone: "main",
+        effect: { kind: "reactive", color: { r: 1, g: 2, b: 3 }, speed: 9 },
+      }),
+      "invalid",
+    );
+  });
+
+  it("emits stateChanged after a write", async () => {
+    const api = createMockApi();
+    const events: DeviceEvent[] = [];
+    api.onDeviceEvent((e) => events.push(e));
+    await api.applySetting(MOCK_IDS.keyboard, { kind: "pollRate", hz: 500 });
+    await Promise.resolve();
+    expect(events).toContainEqual(
+      expect.objectContaining({ kind: "stateChanged", id: MOCK_IDS.keyboard }),
+    );
+  });
+
+  it("simulates the daemon going down and back up", async () => {
+    const api = createMockApi();
+    const handler = vi.fn();
+    api.onDeviceEvent(handler);
+    api.controls.setDaemonDown(true);
+    expect(handler).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "backendDown" }));
+    expect((await api.backendStatus()).available).toBe(false);
+    await rejectsWith(api.listDevices(), "backendUnavailable");
+    // Diagnostics still work without the daemon.
+    const report = await api.runDiagnostics();
+    expect(report.checks.find((c) => c.id === "daemon.running")?.status).toBe("fail");
+    api.controls.setDaemonDown(false);
+    expect(handler).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "backendUp" }));
+    expect(await api.listDevices()).toHaveLength(3);
+  });
+
+  it("simulates disconnect and reconnect", async () => {
+    const api = createMockApi();
+    const handler = vi.fn();
+    const off = api.onDeviceEvent(handler);
+    api.controls.disconnect(MOCK_IDS.mouse);
+    expect(handler).toHaveBeenCalledWith({ kind: "removed", id: MOCK_IDS.mouse });
+    expect(await api.listDevices()).toHaveLength(2);
+    await rejectsWith(api.deviceState(MOCK_IDS.mouse), "disconnected");
+    api.controls.reconnect(MOCK_IDS.mouse);
+    expect(handler).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "added" }));
+    off();
+    api.controls.disconnect(MOCK_IDS.mouse);
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it("simulates permission denied", async () => {
+    const api = createMockApi();
+    api.controls.setPermissionDenied(true);
+    await rejectsWith(api.listDevices(), "permissionDenied");
+    await rejectsWith(
+      api.applySetting(MOCK_IDS.keyboard, { kind: "pollRate", hz: 500 }),
+      "permissionDenied",
+    );
+  });
+
+  it("fails the next write once when asked", async () => {
+    const api = createMockApi();
+    api.controls.failNextWrite("timeout");
+    await rejectsWith(
+      api.applySetting(MOCK_IDS.keyboard, { kind: "pollRate", hz: 500 }),
+      "timeout",
+    );
+    expect((await api.deviceState(MOCK_IDS.keyboard)).pollRate).toBe(1000);
+    await api.applySetting(MOCK_IDS.keyboard, { kind: "pollRate", hz: 500 });
+    expect((await api.deviceState(MOCK_IDS.keyboard)).pollRate).toBe(500);
+  });
+
+  it("builds, saves and deletes profiles", async () => {
+    const api = createMockApi();
+    const draft = await api.profileFromDevice(MOCK_IDS.mouse, "Mine");
+    expect(draft.deviceId).toBe(MOCK_IDS.mouse);
+    expect(draft.settings.map((s) => s.kind)).toEqual(
+      expect.arrayContaining(["dpi", "pollRate", "effect", "brightness", "idleTime"]),
+    );
+    // Not saved until save_profile.
+    expect((await api.listProfiles()).some((p) => p.id === draft.id)).toBe(false);
+    await api.saveProfile(draft);
+    expect((await api.listProfiles()).some((p) => p.name === "Mine")).toBe(true);
+    await api.deleteProfile(draft.id);
+    expect((await api.listProfiles()).some((p) => p.id === draft.id)).toBe(false);
+    await rejectsWith(api.deleteProfile(draft.id), "notFound");
+  });
+
+  it("reports applied, unchanged and failed changes when applying a profile", async () => {
+    const api = createMockApi();
+    const report = await api.applyProfile("mock-profile-desk", MOCK_IDS.mouse);
+    expect(report.unchanged.map((c) => c.kind)).toEqual(["dpi", "pollRate"]);
+    expect(report.applied).toEqual([
+      {
+        kind: "effect",
+        zone: "logo",
+        effect: { kind: "static", color: { r: 255, g: 255, b: 255 } },
+      },
+    ]);
+    expect(report.failed).toHaveLength(1);
+    expect(report.failed[0]?.error.kind).toBe("unsupported");
+    // Applying again: the static logo is now unchanged.
+    const again = await api.applyProfile("mock-profile-desk", MOCK_IDS.mouse);
+    expect(again.applied).toHaveLength(0);
+    expect(again.unchanged).toHaveLength(3);
+  });
+});

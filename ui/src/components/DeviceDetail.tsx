@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { KIND_LABELS, formatVidPid } from "../lib/format";
+import { hasAnyFeature, usableZones } from "../lib/capabilities";
+import type { DeviceEntry } from "../store/appStore";
+import { useStore } from "../store/context";
+import { BatteryCard } from "./cards/BatteryCard";
+import { DpiCard } from "./cards/DpiCard";
+import { LightingCard } from "./cards/LightingCard";
+import { PollRateCard } from "./cards/PollRateCard";
+import { PowerCard } from "./cards/PowerCard";
+import { DeviceIcon } from "./icons";
+import { ErrorNotice, LoadingCards, Notice, PermissionDenied } from "./StateViews";
+
+export function DeviceDetail({ entry }: { entry: DeviceEntry }) {
+  const store = useStore();
+  const { device, state, stateError, connected } = entry;
+  const caps = device.capabilities;
+  const vidPid = formatVidPid(device.vidPid);
+
+  let body;
+  if (!hasAnyFeature(caps) || (stateError?.kind === "unsupported" && !state)) {
+    body = (
+      <Notice title="Not configurable yet" tone="warn" role="status">
+        <p>
+          This device was detected, but the backend reports no settings TuxRazer can change. It may
+          need a newer OpenRazer version, or the feature is not exposed over D-Bus.
+        </p>
+      </Notice>
+    );
+  } else if (stateError?.kind === "permissionDenied") {
+    body = <PermissionDenied error={stateError} />;
+  } else if (!state && entry.loadingState) {
+    body = <LoadingCards label={`Loading ${device.name}`} />;
+  } else if (!state && stateError && stateError.kind !== "disconnected") {
+    body = <ErrorNotice error={stateError} onRetry={() => void store.refreshDevice(device.id)} />;
+  } else {
+    const s = state;
+    body = (
+      <div className="card-grid">
+        {caps.dpi && (
+          <DpiCard
+            deviceId={device.id}
+            caps={caps.dpi}
+            dpi={s?.dpi ?? null}
+            stages={s?.dpiStages ?? null}
+          />
+        )}
+        {caps.pollRates.length > 0 && (
+          <PollRateCard deviceId={device.id} rates={caps.pollRates} current={s?.pollRate ?? null} />
+        )}
+        {caps.battery && (
+          <BatteryCard battery={s?.battery ?? null} chargingSupported={caps.chargingStatus} />
+        )}
+        {(caps.idleTime ?? caps.lowBatteryThreshold) && (
+          <PowerCard
+            deviceId={device.id}
+            idleRange={caps.idleTime}
+            thresholdRange={caps.lowBatteryThreshold}
+            idleTime={s?.idleTime ?? null}
+            threshold={s?.lowBatteryThreshold ?? null}
+          />
+        )}
+        {usableZones(caps).map((z) => (
+          <LightingCard
+            key={z.zone}
+            deviceId={device.id}
+            caps={z}
+            state={s?.lighting.find((l) => l.zone === z.zone)}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <article className="device-detail" aria-labelledby="device-title">
+      <header className="device-header">
+        <span className="device-header-icon">
+          <DeviceIcon kind={device.kind} size={32} />
+        </span>
+        <div>
+          <h1 id="device-title">{device.name}</h1>
+          <p className="muted device-meta">
+            {KIND_LABELS[device.kind]}
+            {vidPid && <> · {vidPid}</>}
+            {device.firmware && <> · Firmware {device.firmware}</>}
+            {" · "}via {device.backend}
+          </p>
+        </div>
+        <span className={`conn conn-${connected ? "on" : "off"}`}>
+          {connected ? "Connected" : "Disconnected"}
+        </span>
+      </header>
+      <div className="device-body">
+        <div inert={!connected} className={connected ? undefined : "dimmed"}>
+          {body}
+        </div>
+        {!connected && (
+          <div className="overlay" role="status">
+            <div className="overlay-panel">
+              <h2>Device disconnected</h2>
+              <p>
+                Reconnect or wake the device. Settings shown are the last known values and cannot be
+                changed until it is back.
+              </p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void store.refreshDevice(device.id)}
+              >
+                Check again
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
