@@ -214,10 +214,9 @@ describe("QA: disconnect while a write is pending", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  // BUG: appStore.applySetting sets `connected: true` on any late success, so a
-  // write that was in flight when `removed` arrived marks a removed device as
-  // connected again and hides the overlay (ui/src/store/appStore.ts applySetting).
-  it.fails("does not mark a removed device connected when a stale write resolves", async () => {
+  // Regression (QA round 1): a write in flight when `removed` arrived used to
+  // mark the removed device connected again and hide the overlay.
+  it("does not mark a removed device connected when a stale write resolves", async () => {
     const { pending, store } = await startPendingWrite();
     const last = store.getState().devices.find((d) => d.device.id === MOCK_IDS.keyboard)?.state;
     if (!last) throw new Error("no state");
