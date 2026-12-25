@@ -1,0 +1,35 @@
+[package]
+name = "tuxrazer"
+description = "TuxRazer: configure Razer peripherals on Linux through OpenRazer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+# Tauri 2.13 needs a newer toolchain than the library crates.
+rust-version = "1.92"
+publish = false
+
+[lib]
+name = "tuxrazer_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dependencies]
+tauri.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zbus = { workspace = true, features = ["proxy"] }
+tuxrazer-core.workspace = true
+tuxrazer-diag.workspace = true
+tuxrazer-mock.workspace = true
+tuxrazer-openrazer.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+tempfile.workspace = true

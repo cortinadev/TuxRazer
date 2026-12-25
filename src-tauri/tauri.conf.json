@@ -1,0 +1,55 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "TuxRazer",
+  "mainBinaryName": "tuxrazer",
+  "identifier": "io.github.cortinadev.TuxRazer",
+  "build": {
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../ui/dist",
+    "beforeDevCommand": { "script": "pnpm -C ../ui dev", "cwd": "." },
+    "beforeBuildCommand": { "script": "pnpm -C ../ui build", "cwd": "." }
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "TuxRazer",
+        "width": 1100,
+        "height": 740,
+        "minWidth": 720,
+        "minHeight": 480
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data:",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "object-src": "'none'",
+        "base-uri": "'self'",
+        "frame-ancestors": "'none'",
+        "form-action": "'none'"
+      },
+      "freezePrototype": true
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage"],
+    "category": "Utility",
+    "shortDescription": "Configure Razer peripherals on Linux through OpenRazer",
+    "longDescription": "TuxRazer is an independent desktop app, not affiliated with Razer, that configures Razer peripherals through the OpenRazer daemon over D-Bus.",
+    "license": "GPL-3.0-or-later",
+    "homepage": "https://github.com/cortinadev/TuxRazer",
+    "icon": [
+      "icons/32x32.png",
+      "icons/64x64.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png"
+    ]
+  }
+}
