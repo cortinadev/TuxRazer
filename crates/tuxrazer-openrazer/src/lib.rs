@@ -394,10 +394,11 @@ impl Shared {
         }
 
         // If nothing at all could be read, surface why.
-        if st == empty_like(caps) && reader.attempted > 0 {
-            if let Some(e) = reader.first_err {
-                return Err(e);
-            }
+        if st == empty_like(caps)
+            && reader.attempted > 0
+            && let Some(e) = reader.first_err
+        {
+            return Err(e);
         }
         Ok(st)
     }

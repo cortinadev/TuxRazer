@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -18,6 +18,17 @@ futures-core = "0.3"
 futures-util = "0.3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 ts-rs = "11"
+dirs = "7"
+humantime = "2"
+tempfile = "3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+roxmltree = "0.21"
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-build = { version = "2", features = [] }
 tuxrazer-core = { path = "crates/tuxrazer-core" }
-# D-Bus (session bus, tokio executor). Used by tuxrazer-diag.
+tuxrazer-diag = { path = "crates/tuxrazer-diag" }
+tuxrazer-mock = { path = "crates/tuxrazer-mock" }
+tuxrazer-openrazer = { path = "crates/tuxrazer-openrazer" }
+# D-Bus (session bus, tokio executor). Used by tuxrazer-diag and tuxrazer-openrazer.
 zbus = { version = "6", default-features = false, features = ["tokio"] }

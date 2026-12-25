@@ -223,8 +223,14 @@ impl ProfileStore {
         if p.id.is_empty() {
             p.id = new_profile_id();
         }
+        validate_profile_id(&p.id)?;
+        p.schema_version = PROFILE_SCHEMA_VERSION;
         p.name = p.name.trim().to_string();
         let now = now_rfc3339();
+        // Upsert: an existing profile keeps its original creation time.
+        if let Ok(existing) = self.load(&p.id) {
+            p.created_at = existing.created_at;
+        }
         if p.created_at.is_empty() {
             p.created_at = now.clone();
         }
@@ -511,6 +517,15 @@ mod tests {
         assert_eq!(store.load("gaming").unwrap(), saved);
         let again = store.save(&saved).unwrap();
         assert_eq!(again.created_at, saved.created_at);
+        // Rename via upsert: createdAt comes from the stored file.
+        let mut renamed = saved.clone();
+        renamed.name = "Gaming 2".into();
+        renamed.created_at = "1999-01-01T00:00:00Z".into();
+        let renamed = store.save(&renamed).unwrap();
+        assert_eq!(renamed.created_at, saved.created_at);
+        assert_eq!(store.load("gaming").unwrap().name, "Gaming 2");
+        assert_eq!(store.list().unwrap().len(), 1);
+        store.save(&saved).unwrap();
         store.save(&profile("work", "alpha")).unwrap();
         let names: Vec<_> = store.list().unwrap().into_iter().map(|p| p.name).collect();
         assert_eq!(names, ["alpha", "Gaming"]);
@@ -573,9 +588,13 @@ mod tests {
         let mut p = profile("ok", "n");
         p.settings = vec![SettingChange::PollRate { hz: 1 }; MAX_PROFILE_SETTINGS + 1];
         assert_eq!(store.save(&p).unwrap_err().kind, ErrorKind::Invalid);
+        // Schema version is normalized on save.
         let mut p = profile("ok", "n");
         p.schema_version = 99;
-        assert_eq!(store.save(&p).unwrap_err().kind, ErrorKind::Invalid);
+        assert_eq!(
+            store.save(&p).unwrap().schema_version,
+            PROFILE_SCHEMA_VERSION
+        );
     }
 
     #[test]
