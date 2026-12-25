@@ -1,0 +1,64 @@
+# cargo-deny configuration for TuxRazer.
+#   cargo deny --config packaging/deny.toml check
+#
+# TuxRazer is GPL-3.0-or-later, so every dependency licence must be
+# compatible with distributing the combined work under GPLv3+.
+
+[graph]
+targets = [
+  { triple = "x86_64-unknown-linux-gnu" },
+  { triple = "aarch64-unknown-linux-gnu" },
+]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "warn"
+ignore = []
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# The allow-list is a policy, not an inventory; unused entries are fine.
+unused-allowed-license = "allow"
+# Permissive or weak-copyleft licences compatible with GPL-3.0-or-later.
+# Not allowed on purpose: GPL-2.0-only, GPL-3.0-only (would narrow us to
+# v3-only), AGPL, Apache-1.1, SSPL, BUSL and anything non-free.
+allow = [
+  "GPL-3.0-or-later",
+  "GPL-2.0-or-later",
+  "LGPL-2.1-or-later",
+  "LGPL-3.0-or-later",
+  "MIT",
+  "MIT-0",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "0BSD",
+  "CC0-1.0",
+  "Unlicense",
+  "Unicode-3.0",
+  "Unicode-DFS-2016",
+  "BSL-1.0",
+  "MPL-2.0",
+  "CDLA-Permissive-2.0",
+  "bzip2-1.0.6",
+]
+# Private workspace crates (publish = false) are not checked.
+private = { ignore = true }
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace path dependencies have no version. This only exempts crates
+# marked `publish = false`, so mark internal crates that way.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

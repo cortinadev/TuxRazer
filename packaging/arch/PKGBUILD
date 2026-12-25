@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Builds TuxRazer from a git tag (v$pkgver).
+#
+# Regenerate .SRCINFO after every change to this file:
+#   makepkg --printsrcinfo > .SRCINFO
+#
+# Assumptions about the tree (keep in sync with src-tauri/ and ui/):
+#   - the Tauri crate is named "tuxrazer" and produces target/release/tuxrazer
+#   - tauri.conf.json runs "pnpm -C ../ui build" as beforeBuildCommand
+#   - src-tauri/icons/ holds the generic app icon (no Razer logos or product images)
+
+pkgname=tuxrazer
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Configure Razer peripherals through OpenRazer (unofficial)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/cortinadev/TuxRazer'
+license=('GPL-3.0-or-later')
+depends=('webkit2gtk-4.1' 'gtk3' 'libappindicator-gtk3')
+makedepends=('git' 'rust' 'cargo-tauri' 'nodejs' 'pnpm')
+optdepends=('openrazer-daemon: device backend')
+source=("$pkgname::git+$url.git#tag=v$pkgver")
+sha256sums=('SKIP')
+
+_appid=io.github.cortinadev.TuxRazer
+
+prepare() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+  pnpm -C ui install --frozen-lockfile
+}
+
+build() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  # Builds the UI (beforeBuildCommand) and the release binary, no bundles.
+  cargo tauri build --no-bundle -- --frozen
+}
+
+check() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --workspace --frozen
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 target/release/tuxrazer "$pkgdir/usr/bin/tuxrazer"
+  install -Dm644 "packaging/linux/$_appid.desktop" \
+    "$pkgdir/usr/share/applications/$_appid.desktop"
+  install -Dm644 "packaging/linux/$_appid.metainfo.xml" \
+    "$pkgdir/usr/share/metainfo/$_appid.metainfo.xml"
+  for size in 32x32 128x128; do
+    if [[ -f "src-tauri/icons/$size.png" ]]; then
+      install -Dm644 "src-tauri/icons/$size.png" \
+        "$pkgdir/usr/share/icons/hicolor/$size/apps/$_appid.png"
+    fi
+  done
+}

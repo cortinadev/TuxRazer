@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=TuxRazer
+GenericName=Peripheral Settings
+Comment=Configure Razer peripherals through OpenRazer (unofficial)
+Exec=tuxrazer
+# Generic project icon; must not contain Razer logos or product images.
+Icon=io.github.cortinadev.TuxRazer
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=razer;openrazer;rgb;lighting;keyboard;mouse;dpi;peripheral;
+StartupNotify=true
+StartupWMClass=tuxrazer
