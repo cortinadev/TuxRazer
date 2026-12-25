@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata stub. Screenshots and release notes still to come. -->
+<component type="desktop-application">
+  <id>io.github.cortinadev.TuxRazer</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>TuxRazer</name>
+  <summary>Configure Razer peripherals through OpenRazer</summary>
+  <description>
+    <p>
+      TuxRazer is a desktop app to configure lighting, DPI, polling rate and
+      battery settings of Razer keyboards, mice and accessories on Linux. It
+      talks to the OpenRazer daemon and includes a troubleshooter that explains
+      why a device is not detected.
+    </p>
+    <p>
+      TuxRazer is an unofficial community project and is not affiliated with or
+      endorsed by Razer Inc.
+    </p>
+  </description>
+  <developer id="io.github.cortinadev">
+    <name>TuxRazer contributors</name>
+  </developer>
+  <launchable type="desktop-id">io.github.cortinadev.TuxRazer.desktop</launchable>
+  <url type="homepage">https://github.com/cortinadev/TuxRazer</url>
+  <url type="bugtracker">https://github.com/cortinadev/TuxRazer/issues</url>
+  <url type="vcs-browser">https://github.com/cortinadev/TuxRazer</url>
+  <categories>
+    <category>Settings</category>
+    <category>HardwareSettings</category>
+  </categories>
+  <provides>
+    <binary>tuxrazer</binary>
+  </provides>
+  <recommends>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </recommends>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-25">
+      <description>
+        <p>First development snapshot.</p>
+      </description>
+    </release>
+  </releases>
+</component>

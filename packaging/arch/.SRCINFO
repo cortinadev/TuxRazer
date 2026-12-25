@@ -1,0 +1,21 @@
+pkgbase = tuxrazer
+	pkgdesc = Configure Razer peripherals through OpenRazer (unofficial)
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/cortinadev/TuxRazer
+	arch = x86_64
+	arch = aarch64
+	license = GPL-3.0-or-later
+	makedepends = git
+	makedepends = rust
+	makedepends = cargo-tauri
+	makedepends = nodejs
+	makedepends = pnpm
+	depends = webkit2gtk-4.1
+	depends = gtk3
+	depends = libappindicator-gtk3
+	optdepends = openrazer-daemon: device backend
+	source = tuxrazer::git+https://github.com/cortinadev/TuxRazer.git#tag=v0.1.0
+	sha256sums = SKIP
+
+pkgname = tuxrazer
