@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Command logic, independent of Tauri so it can be unit-tested with the mock.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use tuxrazer_core::profiles::{
+    ProfileStore, check_profile, diff, new_profile_id, now_rfc3339, profile_targets,
+    settings_from_state, validate_profile_id,
+};
+use tuxrazer_core::validate::{validate_change, validate_device_id, validate_effect_params};
+use tuxrazer_core::*;
+
+pub struct AppCore {
+    pub provider: Arc<dyn DeviceProvider>,
+    profiles: Result<ProfileStore, TuxError>,
+    /// Last state seen per device, so the poller emits only real changes.
+    last_states: Mutex<HashMap<DeviceId, DeviceState>>,
+}
+
+impl AppCore {
+    pub fn new(provider: Arc<dyn DeviceProvider>, profiles: TuxResult<ProfileStore>) -> Self {
+        Self {
+            provider,
+            profiles,
+            last_states: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn store(&self) -> TuxResult<&ProfileStore> {
+        self.profiles.as_ref().map_err(Clone::clone)
+    }
+
+    fn remember(&self, id: &str, state: &DeviceState) {
+        self.last_states
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_owned(), state.clone());
+    }
+
+    pub async fn backend_status(&self) -> BackendStatus {
+        self.provider.status().await
+    }
+
+    pub async fn list_devices(&self) -> TuxResult<Vec<Device>> {
+        self.provider.list_devices().await
+    }
+
+    pub async fn device(&self, id: &str) -> TuxResult<Device> {
+        validate_device_id(id)?;
+        self.provider
+            .list_devices()
+            .await?
+            .into_iter()
+            .find(|d| d.id == id)
+            .ok_or_else(|| TuxError::new(ErrorKind::NotFound, format!("Device '{id}' not found")))
+    }
+
+    pub async fn device_state(&self, id: &str) -> TuxResult<DeviceState> {
+        validate_device_id(id)?;
+        let st = self.provider.device_state(id).await?;
+        self.remember(id, &st);
+        Ok(st)
+    }
+
+    /// Validates, writes, then re-reads the state.
+    pub async fn apply_setting(&self, id: &str, change: &SettingChange) -> TuxResult<DeviceState> {
+        let dev = self.device(id).await?;
+        validate_change(&dev.capabilities, change)?;
+        self.provider.apply(id, change).await?;
+        self.device_state(id).await
+    }
+
+    pub fn list_profiles(&self) -> TuxResult<Vec<Profile>> {
+        let (ok, bad) = self.store()?.list_detailed()?;
+        for (path, e) in bad {
+            tracing::warn!("Skipping profile {}: {e}", path.display());
+        }
+        Ok(ok)
+    }
+
+    pub fn save_profile(&self, profile: &Profile) -> TuxResult<Profile> {
+        if !profile.id.is_empty() {
+            validate_profile_id(&profile.id)?;
+        }
+        for s in &profile.settings {
+            match s {
+                SettingChange::Effect { effect, .. } => validate_effect_params(effect)?,
+                SettingChange::Brightness { value, .. }
+                    if !value.is_finite() || !(0.0..=100.0).contains(value) =>
+                {
+                    return Err(TuxError::new(
+                        ErrorKind::Invalid,
+                        "Brightness must be between 0 and 100",
+                    ));
+                }
+                _ => {}
+            }
+        }
+        self.store()?.save(profile)
+    }
+
+    pub fn delete_profile(&self, id: &str) -> TuxResult<()> {
+        self.store()?.delete(id)
+    }
+
+    /// Writes only the settings that differ from the current state. Returns
+    /// the report and, if anything was written, the re-read state.
+    pub async fn apply_profile(
+        &self,
+        profile_id: &str,
+        device_id: &str,
+    ) -> TuxResult<(ApplyReport, Option<DeviceState>)> {
+        validate_profile_id(profile_id)?;
+        let profile = self.store()?.load(profile_id)?;
+        let dev = self.device(device_id).await?;
+        if !profile_targets(&profile, &dev) {
+            return Err(TuxError::new(
+                ErrorKind::Invalid,
+                "This profile was made for a different device",
+            ));
+        }
+        let current = self.provider.device_state(device_id).await?;
+        let (to_write, unchanged) = diff(&dev.capabilities, &current, &profile.settings);
+        let mut report = ApplyReport {
+            applied: vec![],
+            unchanged,
+            failed: vec![],
+        };
+        for change in to_write {
+            let res = match validate_change(&dev.capabilities, &change) {
+                Ok(()) => self.provider.apply(device_id, &change).await,
+                Err(e) => Err(e),
+            };
+            match res {
+                Ok(()) => report.applied.push(change),
+                Err(error) => report.failed.push(FailedChange { change, error }),
+            }
+        }
+        let state = if report.applied.is_empty() {
+            None
+        } else {
+            self.device_state(device_id).await.ok()
+        };
+        Ok((report, state))
+    }
+
+    pub async fn profile_from_device(&self, device_id: &str, name: &str) -> TuxResult<Profile> {
+        let dev = self.device(device_id).await?;
+        let state = self.provider.device_state(device_id).await?;
+        let now = now_rfc3339();
+        let p = Profile {
+            schema_version: PROFILE_SCHEMA_VERSION,
+            id: new_profile_id(),
+            name: name.trim().to_owned(),
+            device_id: Some(dev.id.clone()),
+            vid_pid: dev.vid_pid,
+            settings: settings_from_state(&dev.capabilities, &state),
+            created_at: now.clone(),
+            updated_at: now,
+        };
+        check_profile(&p)?;
+        Ok(p)
+    }
+
+    /// One read-only polling pass: `StateChanged` for devices whose state
+    /// differs from the last one seen. First sightings only set the baseline.
+    pub async fn poll_once(&self) -> Vec<DeviceEvent> {
+        let Ok(devices) = self.provider.list_devices().await else {
+            return vec![];
+        };
+        let mut events = Vec::new();
+        let mut seen = Vec::with_capacity(devices.len());
+        for d in devices {
+            seen.push(d.id.clone());
+            let Ok(state) = self.provider.device_state(&d.id).await else {
+                continue;
+            };
+            let mut last = self.last_states.lock().unwrap_or_else(|e| e.into_inner());
+            let changed = last.get(&d.id).is_some_and(|prev| *prev != state);
+            last.insert(d.id.clone(), state.clone());
+            if changed {
+                events.push(DeviceEvent::StateChanged { id: d.id, state });
+            }
+        }
+        self.last_states
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|id, _| seen.contains(id));
+        events
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tuxrazer_mock::{MockProvider, fixtures};
+
+    const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
+
+    fn setup() -> (MockProvider, AppCore, tempfile::TempDir) {
+        let mock = MockProvider::new();
+        let dir = tempfile::tempdir().unwrap();
+        let core = AppCore::new(Arc::new(mock.clone()), Ok(ProfileStore::new(dir.path())));
+        (mock, core, dir)
+    }
+
+    #[tokio::test]
+    async fn apply_setting_validates_and_rereads() {
+        let (_m, core, _d) = setup();
+        let st = core
+            .apply_setting(fixtures::COBRA_ID, &SettingChange::PollRate { hz: 500 })
+            .await
+            .unwrap();
+        assert_eq!(st.poll_rate, Some(500));
+        let e = core
+            .apply_setting(fixtures::COBRA_ID, &SettingChange::PollRate { hz: 8000 })
+            .await
+            .unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Invalid);
+        let e = core
+            .apply_setting("../x", &SettingChange::PollRate { hz: 500 })
+            .await
+            .unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Invalid);
+        let e = core
+            .apply_setting("NOPE", &SettingChange::PollRate { hz: 500 })
+            .await
+            .unwrap_err();
+        assert_eq!(e.kind, ErrorKind::NotFound);
+    }
+
+    #[tokio::test]
+    async fn profile_roundtrip_writes_only_diff() {
+        let (_m, core, _d) = setup();
+        let p = core
+            .profile_from_device(fixtures::COBRA_ID, "Default")
+            .await
+            .unwrap();
+        assert!(!p.settings.is_empty());
+        let mut p = core.save_profile(&p).unwrap();
+        assert_eq!(core.list_profiles().unwrap().len(), 1);
+
+        // Nothing differs yet.
+        let (r, st) = core.apply_profile(&p.id, fixtures::COBRA_ID).await.unwrap();
+        assert!(r.applied.is_empty() && r.failed.is_empty() && st.is_none());
+        assert_eq!(r.unchanged.len(), p.settings.len());
+
+        // Change one setting plus an unsupported one.
+        p.settings.push(SettingChange::Effect {
+            zone: LightingZone::Logo,
+            effect: Effect::Static { color: RED },
+        });
+        p.settings.push(SettingChange::Effect {
+            zone: LightingZone::Scroll,
+            effect: Effect::Spectrum,
+        });
+        let p = core.save_profile(&p).unwrap();
+        let (r, st) = core.apply_profile(&p.id, fixtures::COBRA_ID).await.unwrap();
+        assert_eq!(r.applied.len(), 1);
+        assert_eq!(r.failed.len(), 1);
+        assert_eq!(r.failed[0].error.kind, ErrorKind::Unsupported);
+        assert!(st.is_some());
+
+        // Wrong device.
+        let e = core
+            .apply_profile(&p.id, fixtures::HUNTSMAN_ID)
+            .await
+            .unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Invalid);
+
+        core.delete_profile(&p.id).unwrap();
+        assert!(core.list_profiles().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn save_profile_rejects_bad_values() {
+        let (_m, core, _d) = setup();
+        let mut p = core
+            .profile_from_device(fixtures::HUNTSMAN_ID, "K")
+            .await
+            .unwrap();
+        p.settings = vec![SettingChange::Effect {
+            zone: LightingZone::Main,
+            effect: Effect::StarlightRandom { speed: 9 },
+        }];
+        assert_eq!(core.save_profile(&p).unwrap_err().kind, ErrorKind::Invalid);
+        p.settings.clear();
+        p.id = "../../etc".into();
+        assert_eq!(core.save_profile(&p).unwrap_err().kind, ErrorKind::Invalid);
+        assert_eq!(
+            core.profile_from_device(fixtures::HUNTSMAN_ID, "  ")
+                .await
+                .unwrap_err()
+                .kind,
+            ErrorKind::Invalid
+        );
+    }
+
+    #[tokio::test]
+    async fn poller_emits_only_on_change() {
+        let (m, core, _d) = setup();
+        assert!(core.poll_once().await.is_empty()); // baseline
+        assert!(core.poll_once().await.is_empty());
+        m.set_battery(
+            fixtures::COBRA_ID,
+            Some(BatteryState {
+                percent: 5.0,
+                charging: Some(true),
+            }),
+        );
+        let ev = core.poll_once().await;
+        assert_eq!(ev.len(), 1);
+        assert!(matches!(&ev[0], DeviceEvent::StateChanged { id, state }
+            if id == fixtures::COBRA_ID && state.battery.unwrap().percent == 5.0));
+        assert!(core.poll_once().await.is_empty());
+        // Own writes update the baseline: no echo event.
+        core.apply_setting(
+            fixtures::COBRA_ID,
+            &SettingChange::IdleTime { seconds: 600 },
+        )
+        .await
+        .unwrap();
+        assert!(core.poll_once().await.is_empty());
+        m.set_backend_available(false);
+        assert!(core.poll_once().await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn missing_profile_dir_is_reported() {
+        let core = AppCore::new(
+            Arc::new(MockProvider::new()),
+            Err(TuxError::new(ErrorKind::Io, "no config dir")),
+        );
+        assert_eq!(core.list_profiles().unwrap_err().kind, ErrorKind::Io);
+    }
+}
