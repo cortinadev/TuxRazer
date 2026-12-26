@@ -13,7 +13,7 @@ import type { DeviceState } from "./bindings/DeviceState";
 import { DeviceDetail } from "./components/DeviceDetail";
 import { AppStore } from "./store/appStore";
 import { useAppState } from "./store/context";
-import { renderApp, renderWithStore, setup } from "./test/utils";
+import { openTab, renderApp, renderWithStore, setup } from "./test/utils";
 import { ProfilesView } from "./views/ProfilesView";
 
 const TRACEBACK =
@@ -161,6 +161,7 @@ describe("QA: Revert", () => {
     const spy = vi.spyOn(api, "applySetting");
     const before = store.getState().devices.find((d) => d.device.id === MOCK_IDS.keyboard)?.state
       ?.lighting[0];
+    await openTab("Lighting");
     const light = card("Lighting");
     const select = within(light).getByRole("combobox", { name: "Effect" });
     const originalKind = (select as HTMLSelectElement).value;

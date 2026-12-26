@@ -22,13 +22,23 @@ TuxRazer is an independent project. "Razer" is a trademark of Razer Inc. This pr
 
 ## Screenshots
 
-Real app on the OpenRazer backend with a physical Huntsman V2 TKL:
+Mock mode (fake device fixtures, no hardware). Device illustrations are generic line art drawn for TuxRazer, not product images:
+
+![TuxRazer in mock mode: the Cobra HyperSpeed (mock) Performance tab](docs/screenshots/devices-mock.png)
+
+| Buttons | Lighting |
+|---|---|
+| ![Buttons tab: remappable inputs around a generic mouse outline](docs/screenshots/buttons-mock.png) | ![Lighting tab of the mock mouse](docs/screenshots/lighting-mock.png) |
+| **Keyboard** | **Dock** |
+| ![Huntsman V2 TKL (mock) Performance tab](docs/screenshots/devices-keyboard-mock.png) | ![Mouse Dock Pro (mock) Lighting tab](docs/screenshots/devices-dock-mock.png) |
+
+Profiles:
+
+![Profiles view](docs/screenshots/profiles-mock.png)
+
+Real app on the OpenRazer backend with a physical Huntsman V2 TKL (taken before the current visual design):
 
 ![TuxRazer on the OpenRazer backend with a Huntsman V2 TKL](docs/screenshots/devices-openrazer.png)
-
-Mock mode (fake device fixtures, no hardware):
-
-![TuxRazer in mock mode](docs/screenshots/devices-mock.png)
 
 ## Quick start (from source, Arch/CachyOS)
 

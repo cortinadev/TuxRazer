@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { App } from "../App";
 import { createMockApi, type MockApi } from "../api/mock";
@@ -20,4 +20,11 @@ export function renderApp(api: MockApi = createMockApi()) {
   const ctx = setup(api);
   const utils = renderWithStore(<App />, ctx.store);
   return { ...ctx, ...utils };
+}
+
+/** Selects a device page tab (Performance, Lighting, Buttons) once it appears. */
+export async function openTab(name: string) {
+  const tab = await screen.findByRole("tab", { name });
+  fireEvent.click(tab);
+  return tab;
 }

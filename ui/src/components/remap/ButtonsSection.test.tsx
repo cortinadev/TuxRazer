@@ -6,7 +6,7 @@ import { axe } from "vitest-axe";
 import { MOCK_IDS, createMockApi, type RemapperMode } from "../../api/mock";
 import { AppStore } from "../../store/appStore";
 import { useAppState } from "../../store/context";
-import { renderWithStore } from "../../test/utils";
+import { openTab, renderWithStore } from "../../test/utils";
 import { DeviceDetail } from "../DeviceDetail";
 
 function Selected({ id }: { id: string }) {
@@ -20,6 +20,7 @@ async function renderDevice(id: string, mode: RemapperMode = "ready", api = crea
   api.onDeviceEvent((e) => act(() => store.handleEvent(e)));
   await store.load();
   const utils = renderWithStore(<Selected id={id} />, store);
+  await openTab("Buttons");
   const section = await screen.findByRole("region", { name: "Buttons" });
   return { api, store, section, user: userEvent.setup(), ...utils };
 }
@@ -54,6 +55,7 @@ describe("Buttons section", () => {
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
+    expect(screen.queryByRole("tab", { name: "Buttons" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Buttons" })).toBeNull();
   });
 
@@ -81,6 +83,31 @@ describe("Buttons section", () => {
     expect(within(section).getByRole("combobox", { name: "Remap profile" })).toHaveDisplayValue(
       "Desktop (mock)",
     );
+  });
+
+  it("draws a callout per reported input, so a new DPI button input just appears", async () => {
+    const api = createMockApi();
+    const base = api.deviceRemapState.bind(api);
+    api.deviceRemapState = async (id) => {
+      const rs = await base(id);
+      return {
+        ...rs,
+        inputs: [
+          ...rs.inputs,
+          { code: "BTN_DPI", kind: "mouseButton", label: "DPI button", gestureCapable: true },
+        ],
+      };
+    };
+    const { container } = await renderDevice(MOCK_IDS.mouse, "ready", api);
+    const list = screen.getByRole("list", { name: "Buttons" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(6);
+    expect(rows[5]).toHaveTextContent("DPI button");
+    expect(
+      within(rows[5] as HTMLElement).getByRole("button", { name: "Edit DPI button" }),
+    ).toBeEnabled();
+    // One leader line per input with a known spot on the outline.
+    expect(container.querySelectorAll(".mouse-diagram .leader")).toHaveLength(6);
   });
 
   it("filters the keyboard's keys by search", async () => {

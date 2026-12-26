@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { axe } from "vitest-axe";
 import { describe, expect, it } from "vitest";
 import { MOCK_IDS, createMockApi } from "./api/mock";
-import { renderApp } from "./test/utils";
+import { openTab, renderApp } from "./test/utils";
 
 async function noAxeViolations(container: Element) {
   // color-contrast needs real layout; jsdom cannot compute it.
@@ -82,6 +82,67 @@ describe("App states", () => {
   });
 });
 
+describe("layout and device tabs", () => {
+  it("shows the identity and sections in the top bar, and the daemon state in the sidebar", async () => {
+    const api = createMockApi();
+    renderApp(api);
+    await screen.findByRole("heading", { level: 1, name: /Huntsman/ });
+    const banner = screen.getAllByRole("banner")[0] as HTMLElement;
+    expect(banner).toHaveTextContent("TuxRazer");
+    const nav = within(banner).getByRole("navigation", { name: "Main" });
+    expect(
+      within(nav)
+        .getAllByRole("button")
+        .map((b) => b.textContent.trim()),
+    ).toEqual(["Devices", "Profiles", "Diagnostics"]);
+    const sidebar = screen.getByRole("complementary");
+    expect(sidebar).toHaveTextContent("Simulated backend active");
+    act(() => api.controls.setDaemonDown(true));
+    await waitFor(() => expect(sidebar).toHaveTextContent("Simulated backend unavailable"));
+  });
+
+  it("keeps the chosen tab when switching to a device that has it", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole("heading", { level: 1, name: /Huntsman/ });
+    expect(screen.getByRole("tab", { name: "Performance" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await openTab("Lighting");
+    await user.click(screen.getByRole("button", { name: /Cobra HyperSpeed.*wireless receiver/ }));
+    await screen.findByRole("heading", { level: 1, name: /Cobra/ });
+    expect(screen.getByRole("tab", { name: "Lighting" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Lighting: All LEDs" })).toBeVisible();
+
+    await openTab("Buttons");
+    expect(await screen.findByRole("region", { name: "Buttons" })).toBeVisible();
+    // The dock has no Performance controls; Buttons there points at the docked mouse.
+    await user.click(screen.getByRole("button", { name: /^Mouse Dock Pro/ }));
+    await screen.findByRole("heading", { level: 1, name: /Mouse Dock Pro/ });
+    expect(screen.queryByRole("tab", { name: "Performance" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Buttons" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "Buttons" })).toHaveTextContent(
+      "Buttons are remapped on Cobra HyperSpeed",
+    );
+  });
+
+  it("drops the Buttons tab while the device is disconnected", async () => {
+    const user = userEvent.setup();
+    const { api } = renderApp();
+    await screen.findByRole("heading", { level: 1, name: /Huntsman/ });
+    await user.click(screen.getByRole("button", { name: /Cobra HyperSpeed.*wireless receiver/ }));
+    await openTab("Buttons");
+    act(() => api.controls.disconnect(MOCK_IDS.mouse));
+    expect(await screen.findByText("Device disconnected")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Buttons" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Performance" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+});
+
 describe("accessibility (axe)", () => {
   it("devices view", async () => {
     const user = userEvent.setup();
@@ -89,6 +150,18 @@ describe("accessibility (axe)", () => {
     await screen.findByRole("heading", { level: 1, name: /Huntsman/ });
     await user.click(screen.getByRole("button", { name: /Cobra HyperSpeed.*wireless receiver/ }));
     await screen.findByRole("region", { name: "Battery" });
+    await noAxeViolations(container);
+  });
+
+  it("device lighting and buttons tabs", async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp();
+    await screen.findByRole("heading", { level: 1, name: /Huntsman/ });
+    await user.click(screen.getByRole("button", { name: /Cobra HyperSpeed.*wireless receiver/ }));
+    await openTab("Lighting");
+    await noAxeViolations(container);
+    await openTab("Buttons");
+    await screen.findByRole("list", { name: "Buttons" });
     await noAxeViolations(container);
   });
 

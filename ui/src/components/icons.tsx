@@ -173,3 +173,25 @@ export const BluetoothIcon = (p: IconProps) => (
     <path d="m7 7 10 10-5 4V3l5 4L7 17" />
   </Svg>
 );
+
+export const GaugeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4.5 17a8.5 8.5 0 1 1 15 0" />
+    <path d="m12 13 4-4.5" />
+    <circle cx="12" cy="13.5" r="1" />
+  </Svg>
+);
+
+export const SunIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="3.5" />
+    <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4" />
+  </Svg>
+);
+
+export const PointerIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M6 3.5 18 12l-5.2 1.2L10 19z" />
+    <path d="m12.8 13.2 3.7 5.3" />
+  </Svg>
+);

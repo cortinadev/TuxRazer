@@ -4,6 +4,7 @@ import type { MockApi } from "./api/mock";
 import { MockToolbar } from "./components/MockToolbar";
 import { Sidebar } from "./components/Sidebar";
 import { BackendBanner } from "./components/StateViews";
+import { TopBar } from "./components/TopBar";
 import { useAppState, useStore } from "./store/context";
 import { DevicesView } from "./views/DevicesView";
 import { DiagnosticsView } from "./views/DiagnosticsView";
@@ -33,13 +34,16 @@ export function App() {
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <Sidebar />
-      <main id="main" ref={mainRef} tabIndex={-1} className="main">
-        {s.backendDown && <BackendBanner />}
-        {s.view === "devices" && <DevicesView />}
-        {s.view === "profiles" && <ProfilesView />}
-        {s.view === "diagnostics" && <DiagnosticsView />}
-      </main>
+      <TopBar />
+      <div className="app-body">
+        <Sidebar />
+        <main id="main" ref={mainRef} tabIndex={-1} className="main">
+          {s.backendDown && <BackendBanner />}
+          {s.view === "devices" && <DevicesView />}
+          {s.view === "profiles" && <ProfilesView />}
+          {s.view === "diagnostics" && <DiagnosticsView />}
+        </main>
+      </div>
       {mock && <MockToolbar controls={mock.controls} />}
     </div>
   );

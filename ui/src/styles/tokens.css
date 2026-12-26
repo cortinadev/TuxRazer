@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Design tokens. Every color, radius, spacing step, font and motion value used
+   by the UI comes from here; component styles in styles.css only reference
+   these custom properties.
+
+   Contrast (WCAG 2.x, checked against the surfaces they sit on):
+   - text #F5F5F5 on bg/surface/interactive: >= 14:1
+   - text-muted #A1A1AA on surface #16191B: 6.9:1, on interactive #202426: 6.1:1
+   - accent #44D62C as text on surface #16191B: 9.2:1, on bg #0C0E0F: 10:1
+   - on-accent #0C0E0F on an accent fill: 10:1
+   - warn #F2BD57 / fail #FF8A8A on surface: >= 7:1 */
+
+:root {
+  color-scheme: dark;
+
+  /* ---------------------------------------------------------------- color */
+  --color-bg: #0c0e0f;
+  --color-sidebar: #101213;
+  --color-surface: #16191b;
+  --color-interactive: #202426;
+  --color-interactive-hover: #272b2e;
+  --color-border: #292d30;
+  --color-border-strong: #3a3f43;
+  --color-text: #f5f5f5;
+  --color-text-muted: #a1a1aa;
+  --color-accent: #44d62c;
+  --color-accent-hover: #5ee048;
+  --color-accent-soft: rgb(68 214 44 / 10%);
+  --color-accent-softer: rgb(68 214 44 / 6%);
+  --color-accent-line: rgb(68 214 44 / 55%);
+  --color-on-accent: #0c0e0f;
+  --color-ok: #44d62c;
+  --color-warn: #f2bd57;
+  --color-warn-soft: rgb(242 189 87 / 10%);
+  --color-warn-line: rgb(242 189 87 / 45%);
+  --color-fail: #ff8a8a;
+  --color-fail-soft: rgb(255 138 138 / 10%);
+  --color-fail-line: rgb(255 138 138 / 40%);
+  --color-focus: #44d62c;
+  --color-scrim: rgb(5 6 7 / 72%);
+  /* Line-art device illustrations. */
+  --color-art-stroke: #4a5055;
+  --color-art-detail: #343a3e;
+
+  /* -------------------------------------------------------------- spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --gap: var(--space-4);
+
+  /* ---------------------------------------------------------------- radii */
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+
+  /* ----------------------------------------------------------- typography */
+  --font:
+    "Inter", "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", Cantarell,
+    "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", Menlo, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+
+  /* --------------------------------------------------------------- layout */
+  --topbar-h: 56px;
+  --sidebar-w: 268px;
+  --content-max: 1180px;
+  --control-h: 34px;
+  --control-h-sm: 28px;
+
+  /* --------------------------------------------------------------- motion */
+  --dur-fast: 120ms;
+  --dur: 160ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --t-fast: var(--dur-fast) var(--ease);
+  --t: var(--dur) var(--ease);
+
+  /* -------------------------------------------------------------- shadows */
+  --shadow-overlay: 0 16px 48px rgb(0 0 0 / 50%);
+}

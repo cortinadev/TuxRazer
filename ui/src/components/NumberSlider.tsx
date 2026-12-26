@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 interface Props {
   label: string;
@@ -62,6 +62,7 @@ export function NumberSlider({
         : parse(text) === null
           ? "Enter a number."
           : null;
+  const fill = max > min ? ((Math.min(max, Math.max(min, value)) - min) / (max - min)) * 100 : 0;
   const readout = format ? format(value) : `${value}${unit ? ` ${unit}` : ""}`;
 
   const commitText = () => {
@@ -92,6 +93,7 @@ export function NumberSlider({
           value={value}
           disabled={disabled}
           aria-valuetext={readout}
+          style={{ "--fill": `${fill}%` } as CSSProperties}
           onChange={(e) => onChange(normalizeSlider(Number(e.target.value)))}
         />
         {!hideInput && (

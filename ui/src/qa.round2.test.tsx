@@ -17,7 +17,7 @@ import { hyprlandKeys } from "./lib/evdev";
 import { hyprlandSuggestions } from "./lib/remap";
 import { AppStore } from "./store/appStore";
 import { useAppState } from "./store/context";
-import { renderWithStore } from "./test/utils";
+import { openTab, renderWithStore } from "./test/utils";
 
 function Selected({ id }: { id: string }) {
   const entry = useAppState().devices.find((d) => d.device.id === id);
@@ -104,6 +104,7 @@ describe("the dock and the docked mouse share one input-remapper group", () => {
     // dock has no remap controls of its own and points at the mouse instead,
     // even if a backend still reports the shared group's inputs and state.
     const { store, user } = await renderDevice(MOCK_IDS.dock, sharedGroupApi());
+    await openTab("Buttons");
     const section = await screen.findByRole("region", { name: "Buttons" }, { timeout: 500 });
     expect(within(section).queryByRole("button", { name: "Stop remapping" })).toBeNull();
     expect(within(section).queryByText("Active")).toBeNull();
@@ -175,6 +176,7 @@ describe("Hyprland bind suggestions on the Spanish layout", () => {
 describe("axe on the Buttons section", () => {
   it("has no violations with an applied profile and the Hyprland helper open", async () => {
     const { user } = await renderDevice(MOCK_IDS.mouse);
+    await openTab("Buttons");
     const section = await screen.findByRole("region", { name: "Buttons" });
     await user.click(within(section).getByRole("button", { name: "Edit Wheel click" }));
     await user.click(screen.getByRole("radio", { name: "Gesture" }));
@@ -187,6 +189,7 @@ describe("axe on the Buttons section", () => {
 
   it("has no violations on the keyboard's key list", async () => {
     const { user } = await renderDevice(MOCK_IDS.keyboard);
+    await openTab("Buttons");
     const section = await screen.findByRole("region", { name: "Buttons" });
     await user.click(within(section).getByRole("button", { name: "New profile" }));
     await user.type(screen.getByRole("textbox", { name: "Profile name" }), "Typing{Enter}");

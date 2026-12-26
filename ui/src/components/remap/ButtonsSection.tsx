@@ -39,7 +39,14 @@ function InlineError({ error }: { error: TuxApiError | null }) {
  * "Buttons" section of the device page: remap profiles for this device, edited
  * as a local draft and applied through input-remapper only on request.
  */
-export function ButtonsSection({ device }: { device: Device }) {
+export function ButtonsSection({
+  device,
+  onAvailableChange,
+}: {
+  device: Device;
+  /** Reports whether the section has something to show (inputs, or a load error). */
+  onAvailableChange?: (available: boolean) => void;
+}) {
   const api = useApi();
   const { remapRevision } = useAppState();
   const headingId = useId();
@@ -114,6 +121,11 @@ export function ButtonsSection({ device }: { device: Device }) {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [recheck]);
+
+  const available = Boolean(loadError && !remap) || Boolean(remap && status && remap.inputs.length);
+  useEffect(() => {
+    onAvailableChange?.(available);
+  }, [available, onAvailableChange]);
 
   if (loadError && !remap) {
     return (
