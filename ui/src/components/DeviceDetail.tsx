@@ -27,12 +27,21 @@ const TAB_ICONS: Record<DeviceTab, ReactNode> = {
   buttons: <PointerIcon size={18} />,
 };
 
-/** First reported color of each zone's current effect, for the illustrations. */
+/**
+ * First reported color of each zone's current effect, for the illustrations.
+ * Only zones the device reports get a color; a zone without its own color
+ * shows the main ("All LEDs") one, since main drives every LED.
+ */
 function zoneColorsOf(state: DeviceState | null): ZoneColors {
   const out: ZoneColors = {};
   for (const z of state?.lighting ?? []) {
     const c = effectColors(z.effect)[0];
     if (c && (z.brightness === null || z.brightness > 0)) out[z.zone] = rgbToHex(c);
+  }
+  if (out.main) {
+    for (const z of state?.lighting ?? []) {
+      if (!(z.zone in out) && z.brightness !== 0) out[z.zone] = out.main;
+    }
   }
   return out;
 }
