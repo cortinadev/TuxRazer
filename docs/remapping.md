@@ -97,7 +97,7 @@ Driver mode is set through the OpenRazer daemon (`razer.device.misc.setDeviceMod
 - When the mouse reappears (replug, OpenRazer restart, driver reload) while such a profile is applied, TuxRazer sets driver mode again, because the driver forgets it.
 - While TuxRazer runs and **DPI click is left unassigned**, TuxRazer cycles your DPI stages on a short press, reading the button from the interface's `hidraw` node (read-only, through the uaccess ACL). If it cannot read that node, or on the wired Cobra (whose driver hides the button from `hidraw`), the Buttons section says so.
 
-If TuxRazer quits while a profile keeps the mouse in driver mode, the button stays in driver mode with nothing cycling DPI until you stop remapping or replug the mouse.
+If TuxRazer quits while a profile keeps the mouse in driver mode, remapping goes on but nothing cycles DPI on a short press. **Stop remapping** in a later session still returns the mouse to normal mode.
 
 ### Stale presets
 

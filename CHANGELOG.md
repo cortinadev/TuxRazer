@@ -11,6 +11,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Remap diagnostics, including a warning about input-remapper's permissive D-Bus policy with a hardening drop-in shown as text.
 - Docked devices: connection kind, grouping under the dock, and the paired PID (with a patched, unofficial OpenRazer).
 - Documentation: [remapping](docs/remapping.md).
+- Cobra HyperSpeed DPI button remapping as **DPI click** and **DPI hold** (with TuxRazer's patched OpenRazer driver): TuxRazer switches the mouse to driver mode only while a profile uses the button, restores normal mode on stop or delete, sets it again when the mouse reappears, and cycles DPI stages itself on a short press while DPI click is unassigned. Docked Cobra validated end to end with input-remapper; wired Cobra untested.
+- A **Re-apply** banner when the applied remap preset no longer matches the device's input nodes (for example after a driver update).
 - A Hyprland shortcuts helper with two formats, Lua (`hyprland.lua`, the default) and classic `hyprland.conf`. Layout-dependent keys are suggested as `code:<evdev+8>` and AltGr is never suggested as a modifier. TuxRazer does not write config files.
 
 ### Changed

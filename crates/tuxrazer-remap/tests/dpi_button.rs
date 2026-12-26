@@ -295,6 +295,14 @@ fn apply_with_dpi_inputs_sets_driver_mode_first_and_stop_restores_it() {
         // Stopping again (nothing applied by TuxRazer) leaves the mode alone.
         e.service.stop(cobra, &devs).await.unwrap();
         assert_eq!(razer.sets().len(), 2);
+
+        // A later TuxRazer session (nothing remembered) still gives the
+        // button back when the mouse was left in driver mode.
+        e.service.apply(&p, cobra, &devs).await.unwrap();
+        let later = env(&addr, FakeSys::desk_patched());
+        later.service.stop(cobra, &devs).await.unwrap();
+        assert_eq!(razer.mode(COBRA_ID), Some((0, 0)));
+        assert_eq!(razer.sets().len(), 4);
     });
 }
 

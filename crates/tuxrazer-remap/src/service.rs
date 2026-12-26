@@ -599,15 +599,26 @@ impl RemapService {
         })?;
         self.cfg.client.stop_injecting(&nodes.group.key).await?;
         let applied = self.active().remove(&nodes.group.key);
-        if let Some(a) = applied {
-            self.release_driver_mode(&a).await.map_err(|e| TuxError {
-                message: format!(
-                    "Remapping stopped, but the mouse could not be returned to normal mode: {}",
-                    e.message
-                ),
-                ..e
-            })?;
-        }
+        let release = match applied {
+            Some(a) => self.release_driver_mode(&a).await,
+            // Applied by an earlier TuxRazer session: a DPI-button device
+            // still in driver mode gets its button back too.
+            None if nodes.dpi.is_some() => {
+                let modes = &self.cfg.device_mode;
+                match modes.get(&device.id).await {
+                    Ok(m) if m == MODE_DRIVER => modes.set_verified(&device.id, MODE_NORMAL).await,
+                    _ => Ok(()),
+                }
+            }
+            None => Ok(()),
+        };
+        release.map_err(|e| TuxError {
+            message: format!(
+                "Remapping stopped, but the mouse could not be returned to normal mode: {}",
+                e.message
+            ),
+            ..e
+        })?;
         self.device_state(device, all).await
     }
 }
