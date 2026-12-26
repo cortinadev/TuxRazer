@@ -1389,6 +1389,13 @@ input[type="color"] {
   padding: 0;
   list-style: none;
 }
+.macro-length-warning {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--warn);
+  background: var(--surface-2);
+  font-size: 13px;
+}
 .hypr-warnings {
   display: grid;
   gap: 6px;

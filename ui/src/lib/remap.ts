@@ -21,6 +21,11 @@ export const LIMITS = {
   macroMaxSteps: 200,
   waitMaxMs: 10_000,
   textMaxChars: 500,
+  /**
+   * input-remapper tasks a macro may compile to, after text expansion
+   * (tuxrazer-remap MAX_MACRO_TASKS): its parser fails at about 986.
+   */
+  macroMaxTasks: 900,
   thresholdMin: 10,
   thresholdMax: 1000,
   /** The slider covers the useful range; the numeric field goes up to `thresholdMax`. */
@@ -91,6 +96,53 @@ export function stepError(step: MacroStep): string | null {
         return `Text can be at most ${LIMITS.textMaxChars} characters.`;
       return null;
   }
+}
+
+/** Combining marks typed with a dead key that needs Shift on es (¨ ^). */
+const SHIFTED_DEAD_MARKS = new Set(["\u0308", "\u0302"]);
+/** Combining marks typed with an unshifted dead key on es (´ `). */
+const DEAD_MARKS = new Set(["\u0301", "\u0300"]);
+
+/**
+ * Approximate input-remapper tasks to type one character: one `key()` per
+ * keystroke plus one `modify()` per Shift/AltGr. Errs on the high side for the
+ * es layout (accents are a dead key plus the letter); the backend has the
+ * exact count.
+ */
+function charTasks(c: string): number {
+  if (/^[a-z0-9 ñç]$/.test(c)) return 1;
+  if (/^[A-ZÑÇ]$/.test(c)) return 2;
+  if (c === "´") return 2; // dead_acute twice
+  if (c === "¨") return 4; // Shift+dead_diaeresis twice
+  const [base = "", ...marks] = Array.from(c.normalize("NFD"));
+  if (marks.length > 0 && marks.every((m) => DEAD_MARKS.has(m) || SHIFTED_DEAD_MARKS.has(m))) {
+    const dead = marks.reduce((n, m) => n + (SHIFTED_DEAD_MARKS.has(m) ? 2 : 1), 0);
+    return dead + charTasks(base);
+  }
+  // Other symbols mostly need Shift or AltGr.
+  return 2;
+}
+
+/**
+ * Approximate number of input-remapper tasks a macro compiles to: a key
+ * combination is one task per key, a wait is one, and text expands per
+ * character (see `charTasks`). Compare with `LIMITS.macroMaxTasks`.
+ */
+export function macroTaskEstimate(steps: readonly MacroStep[]): number {
+  let n = 0;
+  for (const s of steps) {
+    if (s.kind === "keys") n += s.combo.length;
+    else if (s.kind === "waitMs") n += 1;
+    else for (const c of s.text) n += charTasks(c);
+  }
+  return n;
+}
+
+/** Warning when a macro is likely to be refused as too long, or null. */
+export function macroLengthWarning(steps: readonly MacroStep[]): string | null {
+  const n = macroTaskEstimate(steps);
+  if (n <= LIMITS.macroMaxTasks) return null;
+  return `This macro is too long: it expands to about ${n} key presses and waits, and the limit is ${LIMITS.macroMaxTasks}. Accented letters and capitals count double or more. Shorten the text or split it across buttons, or saving will fail.`;
 }
 
 export function macroError(steps: readonly MacroStep[]): string | null {

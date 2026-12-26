@@ -2,7 +2,7 @@
 import { useId } from "react";
 import type { MacroStep } from "../../bindings/MacroStep";
 import { comboLabel } from "../../lib/evdev";
-import { LIMITS, stepError } from "../../lib/remap";
+import { LIMITS, macroLengthWarning, macroTaskEstimate, stepError } from "../../lib/remap";
 import { ComboEditor } from "./ComboEditor";
 
 const KIND_LABELS: Record<MacroStep["kind"], string> = {
@@ -32,6 +32,8 @@ export function MacroEditor({
 }) {
   const id = useId();
   const full = steps.length >= LIMITS.macroMaxSteps;
+  const tasks = macroTaskEstimate(steps);
+  const lengthWarning = macroLengthWarning(steps);
 
   const update = (i: number, step: MacroStep) =>
     onChange(steps.map((s, j) => (j === i ? step : s)));
@@ -146,6 +148,17 @@ export function MacroEditor({
             );
           })}
         </ol>
+      )}
+      {lengthWarning ? (
+        <p className="macro-length-warning" role="alert">
+          {lengthWarning}
+        </p>
+      ) : (
+        tasks > LIMITS.macroMaxTasks * 0.75 && (
+          <p className="muted small" role="status">
+            About {tasks} of {LIMITS.macroMaxTasks} key presses and waits used.
+          </p>
+        )
       )}
       <div className="macro-add" role="group" aria-label="Add a step">
         <button

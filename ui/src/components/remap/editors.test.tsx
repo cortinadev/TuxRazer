@@ -163,6 +163,15 @@ describe("macro editor", () => {
     expect(spy).toHaveBeenLastCalledWith([{ kind: "text", text: "hi" }]);
   });
 
+  it("warns before saving a macro that expands past the backend's limit", () => {
+    const { unmount } = render(<Macro initial={[{ kind: "text", text: "a".repeat(700) }]} />);
+    expect(screen.getByRole("status")).toHaveTextContent("About 700 of 900");
+    expect(screen.queryByRole("alert")).toBeNull();
+    unmount();
+    render(<Macro initial={[{ kind: "text", text: "á".repeat(500) }]} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/about 1000 .* limit is 900/);
+  });
+
   it("validates waits and text against the backend limits", async () => {
     const user = userEvent.setup();
     render(<Macro initial={[{ kind: "waitMs", ms: 100 }]} />);
