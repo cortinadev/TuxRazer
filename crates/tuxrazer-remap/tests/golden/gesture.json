@@ -1,0 +1,32 @@
+[
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 274,
+        "origin_hash": "cbb4f6ae5dc1d4fe0b0ddcdeba4af92d"
+      }
+    ],
+    "target_uinput": "keyboard + mouse",
+    "output_symbol": "gesture(threshold=50, up=modify(KEY_LEFTMETA, key(KEY_UP)), left=modify(KEY_LEFTCTRL, modify(KEY_LEFTMETA, key(KEY_LEFT))), right=key(KEY_RIGHT), click=key(BTN_MIDDLE))",
+    "name": "TuxRazer: Middle / wheel click",
+    "mapping_type": "key_macro",
+    "release_combination_keys": false,
+    "macro_key_sleep_ms": 10
+  },
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 274,
+        "origin_hash": "1bf455d433c1ed61829a0a93fda14fbc"
+      }
+    ],
+    "target_uinput": "keyboard + mouse",
+    "output_symbol": "gesture(threshold=50, up=modify(KEY_LEFTMETA, key(KEY_UP)), left=modify(KEY_LEFTCTRL, modify(KEY_LEFTMETA, key(KEY_LEFT))), right=key(KEY_RIGHT), click=key(BTN_MIDDLE))",
+    "name": "TuxRazer: Middle / wheel click #2",
+    "mapping_type": "key_macro",
+    "release_combination_keys": false,
+    "macro_key_sleep_ms": 10
+  }
+]

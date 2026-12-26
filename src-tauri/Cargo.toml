@@ -29,6 +29,7 @@ tuxrazer-core.workspace = true
 tuxrazer-diag.workspace = true
 tuxrazer-mock.workspace = true
 tuxrazer-openrazer.workspace = true
+tuxrazer-remap.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt", "macros"] }

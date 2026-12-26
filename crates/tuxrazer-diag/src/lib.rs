@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! TuxRazer diagnostics: read-only, unprivileged checks that explain why
-//! OpenRazer devices are or are not usable on this system.
+//! OpenRazer devices are or are not usable on this system, and whether
+//! input-remapper (used for button/key remapping) is ready.
 //!
 //! [`run`] gathers session-bus facts and runs every check against the real
 //! system. [`run_with`] runs the same checks against any [`SystemProbe`],
@@ -12,6 +13,7 @@
 mod checks;
 mod hints;
 pub mod probe;
+mod remap_checks;
 mod time;
 
 pub use probe::{BusFacts, CmdOutcome, DaemonDevice, FileMeta, RealProbe, SystemProbe};

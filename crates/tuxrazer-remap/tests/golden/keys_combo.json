@@ -1,0 +1,54 @@
+[
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 276,
+        "origin_hash": "cbb4f6ae5dc1d4fe0b0ddcdeba4af92d"
+      }
+    ],
+    "target_uinput": "keyboard",
+    "output_symbol": "KEY_LEFTCTRL + KEY_C",
+    "name": "TuxRazer: Side button (forward)",
+    "mapping_type": "key_macro"
+  },
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 276,
+        "origin_hash": "1bf455d433c1ed61829a0a93fda14fbc"
+      }
+    ],
+    "target_uinput": "keyboard",
+    "output_symbol": "KEY_LEFTCTRL + KEY_C",
+    "name": "TuxRazer: Side button (forward) #2",
+    "mapping_type": "key_macro"
+  },
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 274,
+        "origin_hash": "cbb4f6ae5dc1d4fe0b0ddcdeba4af92d"
+      }
+    ],
+    "target_uinput": "keyboard + mouse",
+    "output_symbol": "KEY_LEFTCTRL + BTN_LEFT",
+    "name": "TuxRazer: Middle / wheel click",
+    "mapping_type": "key_macro"
+  },
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 274,
+        "origin_hash": "1bf455d433c1ed61829a0a93fda14fbc"
+      }
+    ],
+    "target_uinput": "keyboard + mouse",
+    "output_symbol": "KEY_LEFTCTRL + BTN_LEFT",
+    "name": "TuxRazer: Middle / wheel click #2",
+    "mapping_type": "key_macro"
+  }
+]

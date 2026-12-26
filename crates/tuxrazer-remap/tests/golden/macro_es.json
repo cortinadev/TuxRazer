@@ -1,0 +1,30 @@
+[
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 275,
+        "origin_hash": "cbb4f6ae5dc1d4fe0b0ddcdeba4af92d"
+      }
+    ],
+    "target_uinput": "keyboard",
+    "output_symbol": "modify(KEY_LEFTCTRL, key(KEY_T)).wait(100).modify(KEY_LEFTSHIFT, key(KEY_H)).key(KEY_O).key(KEY_L).key(KEY_A).key(KEY_SPACE).modify(KEY_RIGHTALT, key(KEY_2)).key(KEY_SEMICOLON).key(KEY_APOSTROPHE).key(KEY_A).modify(KEY_LEFTSHIFT, key(KEY_1)).key(KEY_ENTER)",
+    "name": "TuxRazer: Side button (back)",
+    "mapping_type": "key_macro",
+    "macro_key_sleep_ms": 10
+  },
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 275,
+        "origin_hash": "1bf455d433c1ed61829a0a93fda14fbc"
+      }
+    ],
+    "target_uinput": "keyboard",
+    "output_symbol": "modify(KEY_LEFTCTRL, key(KEY_T)).wait(100).modify(KEY_LEFTSHIFT, key(KEY_H)).key(KEY_O).key(KEY_L).key(KEY_A).key(KEY_SPACE).modify(KEY_RIGHTALT, key(KEY_2)).key(KEY_SEMICOLON).key(KEY_APOSTROPHE).key(KEY_A).modify(KEY_LEFTSHIFT, key(KEY_1)).key(KEY_ENTER)",
+    "name": "TuxRazer: Side button (back) #2",
+    "mapping_type": "key_macro",
+    "macro_key_sleep_ms": 10
+  }
+]

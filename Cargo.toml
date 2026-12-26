@@ -29,5 +29,6 @@ tuxrazer-core = { path = "crates/tuxrazer-core" }
 tuxrazer-diag = { path = "crates/tuxrazer-diag" }
 tuxrazer-mock = { path = "crates/tuxrazer-mock" }
 tuxrazer-openrazer = { path = "crates/tuxrazer-openrazer" }
+tuxrazer-remap = { path = "crates/tuxrazer-remap" }
 # D-Bus (session bus, tokio executor). Used by tuxrazer-diag and tuxrazer-openrazer.
 zbus = { version = "6", default-features = false, features = ["tokio"] }
