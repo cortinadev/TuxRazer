@@ -6,7 +6,7 @@
 use crate::format::{display_name, error_message, error_title, format_duration, format_hz};
 use crate::state::DeviceEntry;
 use std::collections::HashMap;
-use tuxrazer_core::{ApplyReport, Effect, LightingZone, Profile, Rgb, SettingChange, TuxError};
+use tuxrazer_core::{ApplyReport, Effect, LightingZone, Profile, SettingChange, TuxError};
 
 /// Longest name the inputs accept (maxLength in the React form).
 pub const NAME_MAX: usize = 80;
@@ -292,50 +292,11 @@ pub fn inline_error(e: &TuxError) -> String {
 }
 
 pub fn zone_label(zone: LightingZone) -> &'static str {
-    match zone {
-        LightingZone::Main => "Main",
-        LightingZone::Logo => "Logo",
-        LightingZone::Scroll => "Scroll wheel",
-        LightingZone::Backlight => "Backlight",
-        LightingZone::Left => "Left side",
-        LightingZone::Right => "Right side",
-        LightingZone::Charging => "Charging",
-        LightingZone::FastCharging => "Fast charging",
-        LightingZone::FullyCharged => "Fully charged",
-    }
+    crate::lighting::zone_name(zone)
 }
 
 pub fn effect_label(e: &Effect) -> &'static str {
-    match e {
-        Effect::None => "Off",
-        Effect::Static { .. } => "Static",
-        Effect::Spectrum => "Spectrum cycle",
-        Effect::Wave { .. } => "Wave",
-        Effect::BreathSingle { .. } => "Breathing (one color)",
-        Effect::BreathDual { .. } => "Breathing (two colors)",
-        Effect::BreathRandom => "Breathing (random)",
-        Effect::Reactive { .. } => "Reactive",
-        Effect::StarlightSingle { .. } => "Starlight (one color)",
-        Effect::StarlightDual { .. } => "Starlight (two colors)",
-        Effect::StarlightRandom { .. } => "Starlight (random)",
-    }
-}
-
-fn effect_colors(e: &Effect) -> Vec<Rgb> {
-    match e {
-        Effect::Static { color }
-        | Effect::BreathSingle { color }
-        | Effect::Reactive { color, .. }
-        | Effect::StarlightSingle { color, .. } => vec![*color],
-        Effect::BreathDual { color1, color2 } | Effect::StarlightDual { color1, color2, .. } => {
-            vec![*color1, *color2]
-        }
-        _ => vec![],
-    }
-}
-
-fn hex(c: Rgb) -> String {
-    format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)
+    crate::lighting::effect_label(tuxrazer_core::validate::effect_kind(e))
 }
 
 /// One-line description of a setting change.
@@ -352,7 +313,10 @@ pub fn describe_change(c: &SettingChange) -> String {
             format!("{} brightness {}%", zone_label(*zone), value.round())
         }
         SettingChange::Effect { zone, effect } => {
-            let colors: Vec<String> = effect_colors(effect).into_iter().map(hex).collect();
+            let colors: Vec<String> = crate::lighting::effect_colors(Some(effect))
+                .into_iter()
+                .map(crate::lighting::rgb_to_hex)
+                .collect();
             let extra = if colors.is_empty() {
                 String::new()
             } else {
@@ -447,7 +411,7 @@ pub fn format_timestamp(iso: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tuxrazer_core::{Dpi, DpiStages, ErrorKind, FailedChange};
+    use tuxrazer_core::{Dpi, DpiStages, ErrorKind, FailedChange, Rgb};
     use tuxrazer_mock::fixtures;
 
     fn entries() -> Vec<DeviceEntry> {
