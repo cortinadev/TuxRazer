@@ -135,9 +135,9 @@ pub const ENABLE_INPUT_REMAPPER: &str = "sudo systemctl enable --now input-remap
 pub fn install_input_remapper(distro: Distro) -> FixHint {
     match distro {
         Distro::Arch => hint(
-            "Optional, for button/key remapping: install input-remapper from the AUR (gestures need TuxRazer's patched build), then enable its service.",
-            &["paru -S input-remapper-git"],
-            false,
+            "Optional, for button/key remapping: install TuxRazer's patched input-remapper (packaging/input-remapper, see docs/remapping.md), which adds gestures. Without gestures, the AUR input-remapper 2.2.1 is enough (not input-remapper-git: it has no gesture() and replaces the patched package). Then enable its service.",
+            &["paru -S input-remapper", ENABLE_INPUT_REMAPPER],
+            true,
         ),
         Distro::Debian => hint(
             "Optional, for button/key remapping: install input-remapper and enable its service.",

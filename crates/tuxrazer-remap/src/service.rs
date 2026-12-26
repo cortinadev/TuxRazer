@@ -25,7 +25,9 @@ use tuxrazer_core::{Device, ErrorKind, TuxError, TuxResult};
 pub const STATE_WAIT: Duration = Duration::from_secs(3);
 const STATE_POLL: Duration = Duration::from_millis(150);
 
-pub const INSTALL_HINT: &str = "Install input-remapper (Arch: paru -S input-remapper-git), then run: sudo systemctl enable --now input-remapper";
+pub const INSTALL_HINT: &str = "Install TuxRazer's patched input-remapper (packaging/input-remapper, \
+     see docs/remapping.md), or the AUR input-remapper 2.2.1 for remapping without gestures, \
+     then run: sudo systemctl enable --now input-remapper";
 
 /// Where the service reads and writes. Production uses [`RemapService::new`].
 pub struct RemapConfig {

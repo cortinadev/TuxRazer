@@ -17,6 +17,10 @@ mod remap_checks;
 mod time;
 
 pub use probe::{BusFacts, CmdOutcome, DaemonDevice, FileMeta, RealProbe, SystemProbe};
+pub use remap_checks::{
+    DROP_IN as HARDENING_DROP_IN, HARDENING_POLICY_TEMPLATE, POLICY_USER_PLACEHOLDER,
+    hardening_policy,
+};
 use tuxrazer_core::DiagnosticReport;
 
 /// Runs every check against the real system.
