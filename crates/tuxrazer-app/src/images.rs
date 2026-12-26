@@ -218,15 +218,22 @@ impl ImageService {
     }
 
     async fn load(&self, url: &str) -> Option<String> {
+        self.load_bytes(url)
+            .await
+            .map(|(f, bytes)| data_uri(f, &bytes))
+    }
+
+    /// The image bytes for `url`, under the same rules as `image`.
+    pub async fn load_bytes(&self, url: &str) -> Option<(ImageFormat, Vec<u8>)> {
         if validate_image_url(url).is_err() || !self.prefs().enabled {
             return None;
         }
         if let Some((f, bytes)) = self.read_cached(url) {
-            return Some(data_uri(f, &bytes));
+            return Some((f, bytes));
         }
         let _guard = self.fetching.lock().await;
         if let Some((f, bytes)) = self.read_cached(url) {
-            return Some(data_uri(f, &bytes));
+            return Some((f, bytes));
         }
         if self
             .failed
@@ -237,7 +244,7 @@ impl ImageService {
             return None;
         }
         match self.download(url).await {
-            Ok((f, bytes)) => Some(data_uri(f, &bytes)),
+            Ok(found) => Some(found),
             Err(e) => {
                 tracing::warn!("Product image not available: {e}");
                 self.failed
@@ -272,6 +279,30 @@ impl ImageService {
         provider: &dyn DeviceProvider,
         device_id: &str,
     ) -> TuxResult<Option<DeviceImage>> {
+        match self.device_image_url(provider, device_id).await? {
+            Some(url) => Ok(Some(self.image(url).await)),
+            None => Ok(None),
+        }
+    }
+
+    /// Like `device_image`, but the raw bytes, for UIs that decode images
+    /// themselves. `None` while images are off, without a URL or on failure.
+    pub async fn device_image_bytes(
+        &self,
+        provider: &dyn DeviceProvider,
+        device_id: &str,
+    ) -> TuxResult<Option<(ImageFormat, Vec<u8>)>> {
+        match self.device_image_url(provider, device_id).await? {
+            Some(url) => Ok(self.load_bytes(&url).await),
+            None => Ok(None),
+        }
+    }
+
+    async fn device_image_url(
+        &self,
+        provider: &dyn DeviceProvider,
+        device_id: &str,
+    ) -> TuxResult<Option<String>> {
         validate_device_id(device_id)?;
         let Some(url) = provider.device_image_url(device_id).await? else {
             return Ok(None);
@@ -280,7 +311,7 @@ impl ImageService {
             tracing::warn!("Ignoring image URL for {device_id}: {}", e.message);
             return Ok(None);
         }
-        Ok(Some(self.image(url).await))
+        Ok(Some(url))
     }
 }
 

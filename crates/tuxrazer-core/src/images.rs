@@ -6,7 +6,7 @@
 //! (they are the vendor's assets); with the user's consent it downloads each
 //! one once and caches it locally. This module holds the IPC types and the
 //! pure checks (allowed hosts, content sniffing); the download lives in the
-//! app (`src-tauri/src/images.rs`).
+//! app layer (`crates/tuxrazer-app/src/images.rs`).
 
 use crate::types::{ErrorKind, TuxError, TuxResult};
 use serde::{Deserialize, Serialize};
