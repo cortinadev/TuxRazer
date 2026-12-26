@@ -69,6 +69,49 @@ describe("product images", () => {
     expect(await violations(container)).toEqual([]);
   });
 
+  it("puts the photo in the Lighting tab and tints each calibrated zone", async () => {
+    const api = createMockApi({ imagePrefs: { enabled: true, asked: true } });
+    await api.applySetting(MOCK_IDS.mouse, {
+      kind: "effect",
+      zone: "logo",
+      effect: { kind: "static", color: { r: 255, g: 0, b: 0 } },
+    });
+    const { container } = await renderDevice(MOCK_IDS.mouse, api);
+    await openTab("Lighting");
+    await waitFor(() => expect(container.querySelector(".lighting-photo image")).not.toBeNull());
+    expect(container.querySelector(".lighting-art .art-body")).toBeNull();
+    const logo = container.querySelector('.lighting-photo-zone[data-zone="logo"] path');
+    expect(logo).toHaveAttribute("fill", "#ff0000");
+    // Spectrum on All LEDs has no single color, and main is not calibrated on
+    // the placeholder: no overlay.
+    expect(container.querySelector('[data-zone="main"]')).toBeNull();
+    expect(await violations(container)).toEqual([]);
+  });
+
+  it("dims a zone that is off on the Lighting photo", async () => {
+    const api = createMockApi({ imagePrefs: { enabled: true, asked: true } });
+    await api.applySetting(MOCK_IDS.mouse, {
+      kind: "effect",
+      zone: "logo",
+      effect: { kind: "none" },
+    });
+    const { container } = await renderDevice(MOCK_IDS.mouse, api);
+    await openTab("Lighting");
+    await waitFor(() =>
+      expect(container.querySelector('.lighting-photo-zone[data-zone="logo"]')).not.toBeNull(),
+    );
+    const paths = container.querySelectorAll('.lighting-photo-zone[data-zone="logo"] path');
+    expect(paths).toHaveLength(1);
+    expect(paths[0]).toHaveAttribute("fill", "#0c0e0f");
+  });
+
+  it("keeps line-art in the Lighting tab while images are off", async () => {
+    const { container } = await renderDevice(MOCK_IDS.mouse);
+    await openTab("Lighting");
+    expect(container.querySelector(".lighting-art .device-art")).not.toBeNull();
+    expect(container.querySelector(".lighting-photo")).toBeNull();
+  });
+
   it("an uncalibrated photo shows in the header only", async () => {
     const api = createMockApi({ imagePrefs: { enabled: true, asked: true } });
     const base = api.deviceImage.bind(api);

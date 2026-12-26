@@ -18,9 +18,9 @@ import { DpiCard } from "./cards/DpiCard";
 import { LightingCard } from "./cards/LightingCard";
 import { PollRateCard } from "./cards/PollRateCard";
 import { PowerCard } from "./cards/PowerCard";
-import { DeviceArt, hasDeviceArt, type ZoneColors } from "./art/DeviceArt";
+import { hasDeviceArt, type ZoneColors } from "./art/DeviceArt";
 import { GaugeIcon, PointerIcon, SunIcon } from "./icons";
-import { DeviceHero, ImagePrompt } from "./ProductImage";
+import { DeviceHero, ImagePrompt, LightingArt } from "./ProductImage";
 import { ButtonsSection } from "./remap/ButtonsSection";
 import { ErrorNotice, LoadingCards, Notice, PermissionDenied } from "./StateViews";
 import { TabPanel, Tabs, type TabItem } from "./ui/Tabs";
@@ -216,7 +216,11 @@ export function DeviceDetail({
           >
             {hasDeviceArt(device.kind) && (
               <div className="lighting-art">
-                <DeviceArt kind={device.kind} zoneColors={zoneColorsOf(lighting)} />
+                <LightingArt
+                  device={device}
+                  lighting={lighting}
+                  zoneColors={zoneColorsOf(lighting)}
+                />
               </div>
             )}
             <div className="card-stack">

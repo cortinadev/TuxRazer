@@ -4,6 +4,8 @@
 // (downloaded once, then cached); TuxRazer bundles none of them.
 import { useId, useState } from "react";
 import type { Device } from "../bindings/Device";
+import type { ZoneState } from "../bindings/ZoneState";
+import { photoCalibrationOf } from "../lib/mouseLayout";
 import { useDeviceImage, useImagePrefs } from "../store/deviceImages";
 import { DeviceArt, hasDeviceArt, type ZoneColors } from "./art/DeviceArt";
 
@@ -15,7 +17,7 @@ export function DeviceHero({ device, zoneColors }: { device: Device; zoneColors:
   const { image } = useDeviceImage(device.id);
   if (image?.src) {
     return (
-      <div className="device-hero device-hero-photo">
+      <div className="device-hero device-hero-photo" data-kind={device.kind}>
         {/* Decorative: the device name is the page heading. */}
         <img className="device-photo" src={image.src} alt="" draggable={false} />
       </div>
@@ -26,6 +28,81 @@ export function DeviceHero({ device, zoneColors }: { device: Device; zoneColors:
     <div className="device-hero">
       <DeviceArt kind={device.kind} zoneColors={zoneColors} />
     </div>
+  );
+}
+
+/**
+ * The Lighting tab illustration. With a product photo, each zone calibrated on
+ * that photo (`PhotoCalibration.lights`) is tinted with its color: the
+ * "color" blend recolors the photo's own lit parts and leaves the black body
+ * black. A zone that is off is dimmed; one whose effect has no single color
+ * (spectrum, wave…) keeps the photo's own lights. Without a photo, line-art.
+ */
+export function LightingArt({
+  device,
+  lighting,
+  zoneColors,
+}: {
+  device: Device;
+  lighting: readonly ZoneState[];
+  zoneColors: ZoneColors;
+}) {
+  const { image } = useDeviceImage(device.id);
+  const glowId = useId();
+  if (!image?.src) {
+    if (!hasDeviceArt(device.kind)) return null;
+    return <DeviceArt kind={device.kind} zoneColors={zoneColors} />;
+  }
+  const cal = photoCalibrationOf(image.url);
+  if (!cal) {
+    return <img className="lighting-photo" src={image.src} alt="" draggable={false} />;
+  }
+  const { view } = cal;
+  // Main first, so a zone drawn after it (the logo) wins where they overlap.
+  const zones = lighting
+    .filter((z) => cal.lights?.[z.zone])
+    .sort((a, b) => Number(b.zone === "main") - Number(a.zone === "main"));
+  return (
+    <svg
+      className="lighting-photo device-art"
+      viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`}
+      aria-hidden="true"
+    >
+      <defs>
+        <filter id={glowId} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="5" />
+        </filter>
+      </defs>
+      <image href={image.src} width={cal.width} height={cal.height} />
+      {zones.map((z) => {
+        const light = cal.lights?.[z.zone];
+        if (!light) return null;
+        const off = z.brightness === 0 || z.effect?.kind === "none";
+        const color = off ? undefined : zoneColors[z.zone];
+        if (!off && !color) return null;
+        const paint = off ? "#0c0e0f" : (color as string);
+        const shape = {
+          d: light.d,
+          fill: light.stroke ? "none" : paint,
+          stroke: light.stroke ? paint : "none",
+          strokeWidth: light.stroke,
+          strokeLinecap: "round" as const,
+          filter: `url(#${CSS.escape(glowId)})`,
+        };
+        return (
+          <g key={z.zone} className={`lighting-photo-zone zone-${z.zone}`} data-zone={z.zone}>
+            {off ? (
+              <path {...shape} opacity={0.85} />
+            ) : (
+              <>
+                <path {...shape} style={{ mixBlendMode: "color" }} />
+                <path {...shape} opacity={0.35} style={{ mixBlendMode: "screen" }} />
+              </>
+            )}
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 
