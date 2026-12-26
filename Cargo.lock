@@ -3479,6 +3479,7 @@ dependencies = [
  "tuxrazer-diag",
  "tuxrazer-mock",
  "tuxrazer-openrazer",
+ "tuxrazer-remap",
  "zbus",
 ]
 

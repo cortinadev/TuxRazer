@@ -6,6 +6,7 @@ use crate::core::AppCore;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 use tuxrazer_core::ipc::DEVICE_EVENT;
+use tuxrazer_core::remap::{DeviceRemapState, RemapProfile, RemapStatus};
 use tuxrazer_core::*;
 
 type Core<'a> = State<'a, Arc<AppCore>>;
@@ -81,4 +82,48 @@ pub async fn profile_from_device(
     name: String,
 ) -> Result<Profile, TuxError> {
     core.profile_from_device(&device_id, &name).await
+}
+
+#[tauri::command]
+pub async fn remap_status(core: Core<'_>) -> Result<RemapStatus, TuxError> {
+    Ok(core.remap_status().await)
+}
+
+#[tauri::command]
+pub async fn device_remap_state(
+    core: Core<'_>,
+    device_id: String,
+) -> Result<DeviceRemapState, TuxError> {
+    core.device_remap_state(&device_id).await
+}
+
+#[tauri::command]
+pub async fn list_remap_profiles(
+    core: Core<'_>,
+    device_id: Option<String>,
+) -> Result<Vec<RemapProfile>, TuxError> {
+    core.list_remap_profiles(device_id.as_deref())
+}
+
+#[tauri::command]
+pub async fn save_remap_profile(
+    core: Core<'_>,
+    profile: RemapProfile,
+) -> Result<RemapProfile, TuxError> {
+    core.save_remap_profile(&profile).await
+}
+
+#[tauri::command]
+pub async fn delete_remap_profile(core: Core<'_>, id: String) -> Result<(), TuxError> {
+    core.delete_remap_profile(&id)
+}
+
+#[tauri::command]
+pub async fn apply_remap_profile(core: Core<'_>, id: String) -> Result<DeviceRemapState, TuxError> {
+    core.apply_remap_profile(&id).await
+}
+
+#[tauri::command]
+pub async fn stop_remap(core: Core<'_>, device_id: String) -> Result<DeviceRemapState, TuxError> {
+    core.stop_remap(&device_id).await
 }

@@ -84,6 +84,13 @@ pub fn run() {
             commands::delete_profile,
             commands::apply_profile,
             commands::profile_from_device,
+            commands::remap_status,
+            commands::device_remap_state,
+            commands::list_remap_profiles,
+            commands::save_remap_profile,
+            commands::delete_remap_profile,
+            commands::apply_remap_profile,
+            commands::stop_remap,
         ])
         .setup(move |app| {
             tray::init(app.handle());

@@ -7,12 +7,15 @@ use tuxrazer_core::profiles::{
     ProfileStore, check_profile, diff, new_profile_id, now_rfc3339, profile_targets,
     settings_from_state, validate_profile_id,
 };
+use tuxrazer_core::remap::{DeviceRemapState, RemapProfile, RemapStatus};
 use tuxrazer_core::validate::{validate_change, validate_device_id, validate_effect_params};
 use tuxrazer_core::*;
+use tuxrazer_remap::RemapService;
 
 pub struct AppCore {
     pub provider: Arc<dyn DeviceProvider>,
     profiles: Result<ProfileStore, TuxError>,
+    remap: RemapService,
     /// Last state seen per device, so the poller emits only real changes.
     last_states: Mutex<HashMap<DeviceId, DeviceState>>,
 }
@@ -22,8 +25,15 @@ impl AppCore {
         Self {
             provider,
             profiles,
+            remap: RemapService::new(),
             last_states: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Replaces the remap service (tests: fake sysfs, private bus).
+    pub fn with_remap(mut self, remap: RemapService) -> Self {
+        self.remap = remap;
+        self
     }
 
     fn store(&self) -> TuxResult<&ProfileStore> {
@@ -170,6 +180,59 @@ impl AppCore {
         };
         check_profile(&p)?;
         Ok(p)
+    }
+
+    // ------------------------------------------------------------ remapping
+
+    pub async fn remap_status(&self) -> RemapStatus {
+        self.remap.status().await
+    }
+
+    /// The device and the full list (a docked device needs its dock).
+    async fn device_and_all(&self, id: &str) -> TuxResult<(Device, Vec<Device>)> {
+        let dev = self.device(id).await?;
+        let all = self.provider.list_devices().await?;
+        Ok((dev, all))
+    }
+
+    pub async fn device_remap_state(&self, device_id: &str) -> TuxResult<DeviceRemapState> {
+        let (dev, all) = self.device_and_all(device_id).await?;
+        self.remap.device_state(&dev, &all).await
+    }
+
+    pub fn list_remap_profiles(&self, device_id: Option<&str>) -> TuxResult<Vec<RemapProfile>> {
+        if let Some(d) = device_id {
+            validate_device_id(d)?;
+        }
+        self.remap.list(device_id)
+    }
+
+    /// Saves after validation; inputs are checked against the device when
+    /// it is connected and its input nodes are found.
+    pub async fn save_remap_profile(&self, profile: &RemapProfile) -> TuxResult<RemapProfile> {
+        validate_device_id(&profile.device_id)?;
+        let nodes = match self.device_and_all(&profile.device_id).await {
+            Ok((dev, all)) => self.remap.nodes(&dev, &all).await.ok().flatten(),
+            Err(_) => None,
+        };
+        self.remap.save(profile, nodes.as_ref())
+    }
+
+    pub fn delete_remap_profile(&self, id: &str) -> TuxResult<()> {
+        self.remap.delete(id)
+    }
+
+    /// Only on explicit request: validates, compiles, writes the preset and
+    /// asks input-remapper to apply it.
+    pub async fn apply_remap_profile(&self, id: &str) -> TuxResult<DeviceRemapState> {
+        let profile = self.remap.load(id)?;
+        let (dev, all) = self.device_and_all(&profile.device_id).await?;
+        self.remap.apply(&profile, &dev, &all).await
+    }
+
+    pub async fn stop_remap(&self, device_id: &str) -> TuxResult<DeviceRemapState> {
+        let (dev, all) = self.device_and_all(device_id).await?;
+        self.remap.stop(&dev, &all).await
     }
 
     /// One read-only polling pass: `StateChanged` for devices whose state
@@ -353,5 +416,86 @@ mod tests {
             Err(TuxError::new(ErrorKind::Io, "no config dir")),
         );
         assert_eq!(core.list_profiles().unwrap_err().kind, ErrorKind::Io);
+    }
+
+    fn remap_core(dir: &std::path::Path) -> AppCore {
+        use tuxrazer_remap::files::IrConfigDir;
+        use tuxrazer_remap::sysfs::Sysfs;
+        use tuxrazer_remap::{ControlClient, RemapConfig, RemapStore};
+        let remap = RemapService::with_config(RemapConfig {
+            store: Ok(RemapStore::new(dir.join("remaps"))),
+            ir_dir: Ok(IrConfigDir::new(dir.join("input-remapper-2"))),
+            sysfs: Sysfs::new(dir.join("no-sysfs")),
+            install_root: dir.to_path_buf(),
+            path_env: None,
+            // Never the real system bus.
+            client: ControlClient::with_address("unix:path=/nonexistent/tuxrazer-test-bus"),
+            layout_override: None,
+        });
+        AppCore::new(Arc::new(MockProvider::new()), Ok(ProfileStore::new(dir))).with_remap(remap)
+    }
+
+    #[tokio::test]
+    async fn remap_commands_over_the_mock() {
+        use tuxrazer_core::remap::*;
+        let dir = tempfile::tempdir().unwrap();
+        let core = remap_core(dir.path());
+        let p = RemapProfile {
+            schema_version: REMAP_SCHEMA_VERSION,
+            id: "remap-1234-abcd".into(),
+            name: "Side".into(),
+            device_id: fixtures::COBRA_ID.into(),
+            bindings: vec![Binding {
+                input: "BTN_SIDE".into(),
+                action: RemapAction::Keys {
+                    combo: vec!["KEY_BACK".into()],
+                },
+            }],
+            created_at: String::new(),
+            updated_at: String::new(),
+        };
+        // Mock devices have no evdev nodes: structural checks only.
+        let saved = core.save_remap_profile(&p).await.unwrap();
+        assert_eq!(saved.id, p.id);
+        let mut bad = p.clone();
+        bad.bindings[0].input = "REL_X".into();
+        assert_eq!(
+            core.save_remap_profile(&bad).await.unwrap_err().kind,
+            ErrorKind::Invalid
+        );
+        assert_eq!(
+            core.list_remap_profiles(Some(fixtures::COBRA_ID))
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(
+            core.list_remap_profiles(Some(fixtures::HUNTSMAN_ID))
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(
+            core.list_remap_profiles(Some("../x")).unwrap_err().kind,
+            ErrorKind::Invalid
+        );
+
+        let st = core.device_remap_state(fixtures::COBRA_ID).await.unwrap();
+        assert_eq!(st.group, None);
+        assert!(st.inputs.is_empty());
+        assert_eq!(
+            core.apply_remap_profile(&p.id).await.unwrap_err().kind,
+            ErrorKind::NotFound
+        );
+        assert_eq!(
+            core.stop_remap(fixtures::COBRA_ID).await.unwrap_err().kind,
+            ErrorKind::NotFound
+        );
+        let status = core.remap_status().await;
+        assert!(!status.installed && !status.daemon_running);
+        core.delete_remap_profile(&p.id).unwrap();
+        assert_eq!(
+            core.delete_remap_profile(&p.id).unwrap_err().kind,
+            ErrorKind::NotFound
+        );
     }
 }
