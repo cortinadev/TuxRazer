@@ -39,6 +39,9 @@ export function createTauriApi(): TuxApi {
     },
     applyRemapProfile: (id) => call(Commands.applyRemapProfile, { id }),
     stopRemap: (deviceId) => call(Commands.stopRemap, { deviceId }),
+    deviceImage: (deviceId) => call(Commands.deviceImage, { deviceId }),
+    imagePrefs: () => call(Commands.imagePrefs),
+    setImagePrefs: (enabled) => call(Commands.setImagePrefs, { enabled }),
     onDeviceEvent(handler) {
       let unlisten: (() => void) | null = null;
       let cancelled = false;

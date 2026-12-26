@@ -7,6 +7,8 @@ import type { BackendStatus } from "../bindings/BackendStatus";
 import type { Device } from "../bindings/Device";
 import type { DeviceEvent } from "../bindings/DeviceEvent";
 import type { DeviceLightingPrefs } from "../bindings/DeviceLightingPrefs";
+import type { DeviceImage } from "../bindings/DeviceImage";
+import type { ImagePrefs } from "../bindings/ImagePrefs";
 import type { DeviceRemapState } from "../bindings/DeviceRemapState";
 import type { DeviceState } from "../bindings/DeviceState";
 import type { DiagnosticCheck } from "../bindings/DiagnosticCheck";
@@ -25,6 +27,16 @@ import { followsMain, lightingPrefsProblem, ownZoneConfig, planApply } from "../
 import { profileIssues } from "../lib/remap";
 import { TuxApiError } from "./errors";
 import type { TuxApi } from "./types";
+// TuxRazer's own generated placeholder (not a vendor image), standing in for
+// a downloaded product photo.
+import mousePlaceholder from "./mock-assets/mouse-placeholder.png";
+
+/**
+ * Image "URL" the mock reports for its mice. Not a real host: nothing is
+ * downloaded, and `ui/src/lib/mouseLayout.ts` calibrates the placeholder
+ * under this key.
+ */
+export const MOCK_IMAGE_URL = "mock://tuxrazer/mouse-placeholder.png";
 
 export const MOCK_IDS = {
   keyboard: "MOCK-KBD-0001",
@@ -63,6 +75,8 @@ export interface MockControls {
   failNextWrite(kind: ErrorKind | null): void;
   /** Current simulation flags, for the dev toolbar. */
   readonly flags: Readonly<MockFlags>;
+  /** Simulated product image "downloads" so far (only while images are on). */
+  readonly imageDownloads: number;
   /** Ids of all mock devices, connected or not. */
   readonly allDeviceIds: readonly string[];
 }
@@ -94,6 +108,8 @@ export interface MockOptions {
   latencyMs?: number;
   /** Clock for timestamps (tests may pin it). */
   now?: () => Date;
+  /** Initial product image preference (default: off, not asked yet). */
+  imagePrefs?: ImagePrefs;
 }
 
 const WHITE = { r: 255, g: 255, b: 255 };
@@ -623,6 +639,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const remapInputsOf = (deviceId: string): RemapInput[] =>
     dockedChildren(deviceId).length > 0 ? [] : (remapInputs[deviceId] ?? []);
   let profileSeq = 0;
+  let imagePrefs: ImagePrefs = { ...(options.imagePrefs ?? { enabled: false, asked: false }) };
+  /** Images "downloaded" once per URL, as the backend caches them. */
+  const imageCache = new Set<string>();
 
   const emit = (event: DeviceEvent) => {
     for (const l of [...listeners]) l(clone(event));
@@ -778,6 +797,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       return { ...flags, disconnected: [...flags.disconnected] };
     },
     allDeviceIds: devices.map((d) => d.id),
+    get imageDownloads() {
+      return imageCache.size;
+    },
     physicalLighting(id) {
       return clone(physical[id] ?? []);
     },
@@ -1008,6 +1030,21 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         else driverMode.delete(profile.deviceId);
         flags.presetStale = false;
         return remapDeviceState(profile.deviceId);
+      }),
+    deviceImage: (deviceId) =>
+      run((): DeviceImage | null => {
+        requireAccess();
+        const device = connectedDevice(deviceId);
+        if (device.kind !== "mouse") return null;
+        if (!imagePrefs.enabled) return { url: MOCK_IMAGE_URL, src: null };
+        imageCache.add(MOCK_IMAGE_URL);
+        return { url: MOCK_IMAGE_URL, src: mousePlaceholder };
+      }),
+    imagePrefs: () => run(() => imagePrefs),
+    setImagePrefs: (enabled) =>
+      run(() => {
+        imagePrefs = { enabled, asked: true };
+        return imagePrefs;
       }),
     stopRemap: (deviceId) =>
       run(() => {
