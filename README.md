@@ -82,7 +82,7 @@ Mock devices are fixtures, not evidence that real hardware works.
 
 ## Privacy and security
 
-- No telemetry, no network access from the app.
+- No telemetry. No network access unless you turn on product images (off by default): then TuxRazer downloads each device's official image once from Razer's servers, at the address the OpenRazer daemon reports, and keeps it on your computer. See [`docs/architecture.md`](docs/architecture.md#product-images).
 - The app never runs as root and never executes privileged commands. Remapping is done by input-remapper's root service; see its [security hardening](docs/remapping.md#security-hardening-recommended). Diagnostics fix commands are text for you to review and run yourself.
 - IPC inputs are validated against device capabilities; the webview runs under a strict CSP with minimal Tauri capabilities. Details in [`docs/architecture.md`](docs/architecture.md#security-model).
 

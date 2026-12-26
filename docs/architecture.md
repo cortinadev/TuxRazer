@@ -71,6 +71,9 @@ Commands (from `crates/tuxrazer-core/src/ipc.rs`; every command rejects with a s
 | `delete_remap_profile` | `{ id: string }` | `null` |
 | `apply_remap_profile` | `{ id: string }` | `DeviceRemapState` |
 | `stop_remap` | `{ deviceId: string }` | `DeviceRemapState` |
+| `device_image` | `{ deviceId: string }` | `DeviceImage \| null` |
+| `image_prefs` | none | `ImagePrefs` |
+| `set_image_prefs` | `{ enabled: boolean }` | `ImagePrefs` |
 
 Event `tuxrazer://device-event` carries a `DeviceEvent`: `added`, `removed`, `stateChanged`, `backendDown`, `backendUp`. Backend selection: env `TUXRAZER_PROVIDER` = `openrazer` (default) or `mock`, case-insensitive.
 
@@ -132,6 +135,14 @@ A profile holds the desired settings and the device it targets (serial, falling 
 
 `$XDG_CONFIG_HOME/tuxrazer/lighting.json` holds, per device id, which covered zones follow All LEDs and the own effect and brightness of those that do not (`schemaVersion` 1, at most 256 KiB, input validated by `lighting::check_device_prefs`). The `lighting_prefs` and `save_lighting_prefs` commands only read and write this file; nothing is written to a device on startup. The UI orchestrates the writes: after a successful All LEDs write it re-applies each custom zone's own effect, then brightness, through `apply_setting`, in zone order.
 
+## Product images
+
+TuxRazer bundles no vendor images. The OpenRazer daemon reports each device's official image URL (`razer.device.misc.getDeviceImage`); with the user's consent, `src-tauri/src/images.rs` downloads that image once and caches it. The choice is **off by default** and asked once with an inline prompt on the first device page that has an image (Show / Not now); it can be changed later under Diagnostics → Product images. It is stored in `$XDG_CONFIG_HOME/tuxrazer/images.json`. While it is off, the app makes no network request at all and shows its own line-art.
+
+Rules for the download: only `https://dl.razerzone.com/` and `https://assets.razerzone.com/` URLs coming from the daemon (no port, user info or redirects); at most 2 MB within 15 s; only PNG, JPEG or WebP, checked by `Content-Type` and by magic bytes; a generic `TuxRazer/<version>` User-Agent and no other identifying data. HTTP is `ureq` over rustls (ring provider, Mozilla roots). Images are cached in `$XDG_CACHE_HOME/tuxrazer/images/<sha256(url)>.<ext>` and reach the webview as `data:` URIs, which the CSP already allows (`img-src 'self' data:`), so no external host is added to the CSP. A failed download is not retried until the next start or until images are turned on again.
+
+The Buttons diagram uses the photo only when `PHOTO_CALIBRATIONS` in `ui/src/lib/mouseLayout.ts` has button positions for that exact image URL (currently the Cobra HyperSpeed, which reports the same URL docked); other photos appear in the device header only. The Lighting tab keeps the line-art, since only it can show zone colours.
+
 ## Security model
 
 - **No root.** The app never runs privileged and never asks for elevation. Remapping delegates to input-remapper's root service, whose default D-Bus policy is permissive; diagnostics warn and offer a hardening drop-in as text ([remapping](remapping.md#security-hardening-recommended)). Device access goes through the user's membership of the OpenRazer group.
@@ -139,7 +150,7 @@ A profile holds the desired settings and the device it targets (serial, falling 
 - **Input validation.** Device and profile ids are charset- and length-checked; `validate_change` checks every write against the device's capabilities (DPI range and X/Y support, poll rate in the supported list, brightness 0 to 100 and finite, effect supported for the zone, effect speed ranges, idle/battery ranges). Providers also re-check defensively.
 - **Webview hardening.** Strict CSP in `tauri.conf.json` (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'none'`, connections only to `self` and the Tauri IPC) and `freezePrototype`.
 - **Least-privilege capabilities.** The main window gets only `core:event:allow-listen` and `core:event:allow-unlisten`. App commands are registered by the app itself.
-- **No telemetry**, and the app has no network client of its own.
+- **No telemetry.** The only network access is the opt-in product image download described in [Product images](#product-images); it is off by default.
 
 ## Tray
 
