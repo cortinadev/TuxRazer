@@ -39,6 +39,11 @@ export interface AppState {
   devices: DeviceEntry[];
   selectedId: string | null;
   view: View;
+  /**
+   * Bumped when something outside the remap UI may have changed
+   * input-remapper's state (e.g. the mock toolbar); remap views re-fetch.
+   */
+  remapRevision: number;
 }
 
 type Listener = () => void;
@@ -51,6 +56,7 @@ export const initialState: AppState = {
   devices: [],
   selectedId: null,
   view: "devices",
+  remapRevision: 0,
 };
 
 export class AppStore {
@@ -85,6 +91,8 @@ export class AppStore {
   }
 
   setView = (view: View): void => this.set({ view });
+
+  invalidateRemap = (): void => this.set((s) => ({ remapRevision: s.remapRevision + 1 }));
 
   select = (id: string): void => this.set({ selectedId: id, view: "devices" });
 

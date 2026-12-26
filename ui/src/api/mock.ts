@@ -6,15 +6,21 @@ import type { ApplyReport } from "../bindings/ApplyReport";
 import type { BackendStatus } from "../bindings/BackendStatus";
 import type { Device } from "../bindings/Device";
 import type { DeviceEvent } from "../bindings/DeviceEvent";
+import type { DeviceRemapState } from "../bindings/DeviceRemapState";
 import type { DeviceState } from "../bindings/DeviceState";
 import type { DiagnosticCheck } from "../bindings/DiagnosticCheck";
 import type { DiagnosticReport } from "../bindings/DiagnosticReport";
 import type { Effect } from "../bindings/Effect";
 import type { ErrorKind } from "../bindings/ErrorKind";
 import type { Profile } from "../bindings/Profile";
+import type { RemapInput } from "../bindings/RemapInput";
+import type { RemapProfile } from "../bindings/RemapProfile";
+import type { RemapStatus } from "../bindings/RemapStatus";
 import type { SettingChange } from "../bindings/SettingChange";
 import type { ZoneState } from "../bindings/ZoneState";
 import { zonesCoveredByMain } from "../lib/capabilities";
+import { keyLabel } from "../lib/evdev";
+import { profileIssues } from "../lib/remap";
 import { TuxApiError } from "./errors";
 import type { TuxApi } from "./types";
 
@@ -44,6 +50,8 @@ export interface MockControls {
    * reporting each other zone's previous effect.
    */
   physicalLighting(id: string): ZoneState[];
+  /** Simulates input-remapper's availability. */
+  setRemapper(mode: RemapperMode): void;
   /** Makes the next `apply_setting` reject with this error kind. */
   failNextWrite(kind: ErrorKind | null): void;
   /** Current simulation flags, for the dev toolbar. */
@@ -57,7 +65,17 @@ export interface MockFlags {
   permissionDenied: boolean;
   disconnected: readonly string[];
   failNext: ErrorKind | null;
+  remapper: RemapperMode;
 }
+
+/** input-remapper states the mock can simulate. */
+export type RemapperMode = "notInstalled" | "daemonStopped" | "noGestures" | "ready";
+export const REMAPPER_MODES: readonly { value: RemapperMode; label: string }[] = [
+  { value: "ready", label: "Running, gestures supported" },
+  { value: "noGestures", label: "Running, no gesture support" },
+  { value: "daemonStopped", label: "Installed, daemon stopped" },
+  { value: "notInstalled", label: "Not installed" },
+];
 
 export interface MockApi extends TuxApi {
   readonly controls: MockControls;
@@ -272,6 +290,108 @@ function seedProfiles(now: string): Profile[] {
   ];
 }
 
+const MOUSE_INPUTS: RemapInput[] = [
+  { code: "BTN_LEFT", kind: "mouseButton", label: "Left button", gestureCapable: false },
+  { code: "BTN_RIGHT", kind: "mouseButton", label: "Right button", gestureCapable: false },
+  { code: "BTN_MIDDLE", kind: "mouseButton", label: "Wheel click", gestureCapable: true },
+  { code: "BTN_SIDE", kind: "mouseButton", label: "Side button (back)", gestureCapable: true },
+  { code: "BTN_EXTRA", kind: "mouseButton", label: "Side button (forward)", gestureCapable: true },
+  // The Cobra's DPI button is handled in firmware and never reaches evdev, so
+  // it is not offered (devices whose DPI button reports a key would list it).
+];
+
+/** A TKL ANSI layout: what the Huntsman V2 TKL's keyboard interface reports. */
+const KEYBOARD_CODES = [
+  "KEY_ESC",
+  ...Array.from({ length: 12 }, (_, i) => `KEY_F${i + 1}`),
+  "KEY_SYSRQ",
+  "KEY_SCROLLLOCK",
+  "KEY_PAUSE",
+  "KEY_GRAVE",
+  ..."1234567890".split("").map((d) => `KEY_${d}`),
+  "KEY_MINUS",
+  "KEY_EQUAL",
+  "KEY_BACKSPACE",
+  "KEY_TAB",
+  ..."QWERTYUIOP".split("").map((l) => `KEY_${l}`),
+  "KEY_LEFTBRACE",
+  "KEY_RIGHTBRACE",
+  "KEY_BACKSLASH",
+  "KEY_CAPSLOCK",
+  ..."ASDFGHJKL".split("").map((l) => `KEY_${l}`),
+  "KEY_SEMICOLON",
+  "KEY_APOSTROPHE",
+  "KEY_ENTER",
+  "KEY_LEFTSHIFT",
+  ..."ZXCVBNM".split("").map((l) => `KEY_${l}`),
+  "KEY_COMMA",
+  "KEY_DOT",
+  "KEY_SLASH",
+  "KEY_RIGHTSHIFT",
+  "KEY_LEFTCTRL",
+  "KEY_LEFTMETA",
+  "KEY_LEFTALT",
+  "KEY_SPACE",
+  "KEY_RIGHTALT",
+  "KEY_RIGHTMETA",
+  "KEY_COMPOSE",
+  "KEY_RIGHTCTRL",
+  "KEY_INSERT",
+  "KEY_HOME",
+  "KEY_PAGEUP",
+  "KEY_DELETE",
+  "KEY_END",
+  "KEY_PAGEDOWN",
+  "KEY_UP",
+  "KEY_LEFT",
+  "KEY_DOWN",
+  "KEY_RIGHT",
+  // Media keys on the keyboard's consumer interface.
+  "KEY_MUTE",
+  "KEY_VOLUMEDOWN",
+  "KEY_VOLUMEUP",
+  "KEY_PLAYPAUSE",
+  "KEY_NEXTSONG",
+  "KEY_PREVIOUSSONG",
+];
+
+function seedRemapInputs(): Record<string, RemapInput[]> {
+  return {
+    [MOCK_IDS.keyboard]: KEYBOARD_CODES.map((code) => ({
+      code,
+      kind: "key",
+      label: keyLabel(code),
+      gestureCapable: false,
+    })),
+    [MOCK_IDS.mouse]: clone(MOUSE_INPUTS),
+    [MOCK_IDS.dockedMouse]: clone(MOUSE_INPUTS),
+    // The dock has no buttons.
+    [MOCK_IDS.dock]: [],
+  };
+}
+
+const REMAP_GROUPS: Record<string, string> = {
+  [MOCK_IDS.keyboard]: "Razer Huntsman V2 Tenkeyless",
+  [MOCK_IDS.mouse]: "Razer Cobra HyperSpeed",
+  [MOCK_IDS.dockedMouse]: "Razer Cobra HyperSpeed",
+};
+
+function seedRemapProfiles(now: string): RemapProfile[] {
+  return [
+    {
+      schemaVersion: 1,
+      id: "mock-remap-desktop",
+      name: "Desktop (mock)",
+      deviceId: MOCK_IDS.mouse,
+      bindings: [
+        { input: "BTN_EXTRA", action: { kind: "keys", combo: ["KEY_LEFTCTRL", "KEY_T"] } },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+}
+
 function clone<T>(value: T): T {
   return structuredClone(value);
 }
@@ -429,7 +549,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     permissionDenied: false,
     disconnected: [],
     failNext: null,
+    remapper: "ready",
   };
+  const remapInputs = seedRemapInputs();
+  const remapProfiles = new Map(
+    seedRemapProfiles(now().toISOString()).map((p) => [p.id, p] as const),
+  );
+  /** Per device: applied profile id and input-remapper's injection state. */
+  const injections = new Map<string, { profileId: string | null; state: string }>();
   let profileSeq = 0;
 
   const emit = (event: DeviceEvent) => {
@@ -477,6 +604,70 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     const s = states[id];
     if (!s) throw new TuxApiError("internal", `No state for ${id}.`);
     return s;
+  };
+
+  const remapStatus = (): RemapStatus => {
+    switch (flags.remapper) {
+      case "notInstalled":
+        return {
+          installed: false,
+          daemonRunning: false,
+          version: null,
+          gesturesSupported: false,
+          detail: "input-remapper was not found (simulated).",
+        };
+      case "daemonStopped":
+        return {
+          installed: true,
+          daemonRunning: false,
+          version: "2.2.1",
+          gesturesSupported: false,
+          detail: "The input-remapper service is not running (simulated).",
+        };
+      case "noGestures":
+        return {
+          installed: true,
+          daemonRunning: true,
+          version: "2.2.1",
+          gesturesSupported: false,
+          detail: "This input-remapper build has no gesture() support (simulated).",
+        };
+      case "ready":
+        return {
+          installed: true,
+          daemonRunning: true,
+          version: "2.2.1+tuxrazer",
+          gesturesSupported: true,
+          detail: null,
+        };
+    }
+  };
+  const remapRunning = () => flags.remapper === "noGestures" || flags.remapper === "ready";
+  const requireRemapper = () => {
+    const st = remapStatus();
+    if (!st.installed)
+      throw new TuxApiError("backendUnavailable", "input-remapper is not installed.", st.detail);
+    if (!st.daemonRunning)
+      throw new TuxApiError("backendUnavailable", "input-remapper is not running.", st.detail);
+  };
+  const remapDeviceState = (deviceId: string): DeviceRemapState => {
+    connectedDevice(deviceId);
+    const running = remapRunning();
+    const inj = injections.get(deviceId);
+    return {
+      deviceId,
+      group: running ? (REMAP_GROUPS[deviceId] ?? null) : null,
+      inputs: remapInputs[deviceId] ?? [],
+      activeProfileId: running ? (inj?.profileId ?? null) : null,
+      injectionState: running ? (inj?.state ?? "STOPPED") : null,
+    };
+  };
+  const checkRemapProfile = (profile: RemapProfile) => {
+    if (!devices.some((d) => d.id === profile.deviceId))
+      throw new TuxApiError("notFound", `No device with id ${profile.deviceId}.`);
+    const issues = profileIssues(profile, remapInputs[profile.deviceId] ?? [], null);
+    const [first] = issues;
+    if (first) throw new TuxApiError("invalid", first.message);
   };
 
   const run = async <T>(fn: () => T): Promise<T> => {
@@ -543,6 +734,11 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     },
     failNextWrite(kind) {
       flags.failNext = kind;
+    },
+    setRemapper(mode) {
+      flags.remapper = mode;
+      // A stopped/removed daemon drops every injection.
+      if (mode === "notInstalled" || mode === "daemonStopped") injections.clear();
     },
   };
 
@@ -645,6 +841,61 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           updatedAt: stamp,
         } satisfies Profile;
       }),
+    remapStatus: () => run(remapStatus),
+    deviceRemapState: (deviceId) => run(() => remapDeviceState(deviceId)),
+    listRemapProfiles: (deviceId) =>
+      run(() =>
+        [...remapProfiles.values()]
+          .filter((p) => deviceId === null || p.deviceId === deviceId)
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      ),
+    saveRemapProfile: (profile) =>
+      run(() => {
+        checkRemapProfile(profile);
+        const existing = remapProfiles.get(profile.id);
+        const saved: RemapProfile = {
+          ...clone(profile),
+          name: profile.name.trim(),
+          createdAt: existing?.createdAt ?? profile.createdAt,
+          updatedAt: now().toISOString(),
+        };
+        remapProfiles.set(saved.id, saved);
+        return saved;
+      }),
+    deleteRemapProfile: (id) =>
+      run(() => {
+        if (!remapProfiles.delete(id))
+          throw new TuxApiError("notFound", "Remap profile not found.");
+        // Deleting the applied profile stops it.
+        for (const [deviceId, inj] of injections)
+          if (inj.profileId === id) injections.set(deviceId, { profileId: null, state: "STOPPED" });
+      }),
+    applyRemapProfile: (id) =>
+      run(() => {
+        const profile = remapProfiles.get(id);
+        if (!profile) throw new TuxApiError("notFound", "Remap profile not found.");
+        connectedDevice(profile.deviceId);
+        requireRemapper();
+        checkRemapProfile(profile);
+        if (
+          !remapStatus().gesturesSupported &&
+          profile.bindings.some((b) => b.action.kind === "gesture")
+        )
+          throw new TuxApiError(
+            "unsupported",
+            "This input-remapper build cannot run gestures.",
+            "Remove the gesture bindings or install a build with gesture support.",
+          );
+        injections.set(profile.deviceId, { profileId: id, state: "RUNNING" });
+        return remapDeviceState(profile.deviceId);
+      }),
+    stopRemap: (deviceId) =>
+      run(() => {
+        connectedDevice(deviceId);
+        requireRemapper();
+        injections.set(deviceId, { profileId: null, state: "STOPPED" });
+        return remapDeviceState(deviceId);
+      }),
     onDeviceEvent(handler) {
       listeners.add(handler);
       return () => listeners.delete(handler);
@@ -710,6 +961,7 @@ function diagnostics(flags: MockFlags, at: Date): DiagnosticReport {
         requiresRoot: false,
       },
     },
+    remapperCheck(flags.remapper),
     {
       id: "dkms.status",
       title: "DKMS module built for running kernel",
@@ -719,4 +971,52 @@ function diagnostics(flags: MockFlags, at: Date): DiagnosticReport {
     },
   ];
   return { distro: "arch", checks, generatedAt: at.toISOString() };
+}
+
+function remapperCheck(mode: RemapperMode): DiagnosticCheck {
+  const base = {
+    id: "inputremapper.available",
+    title: "input-remapper available (button remapping)",
+  };
+  switch (mode) {
+    case "notInstalled":
+      return {
+        ...base,
+        status: "warn",
+        detail: "input-remapper is not installed; button remapping is unavailable (simulated).",
+        fix: {
+          summary: "Install input-remapper and enable its service.",
+          commands: [
+            "sudo pacman -S input-remapper",
+            "sudo systemctl enable --now input-remapper.service",
+          ],
+          requiresRoot: true,
+        },
+      };
+    case "daemonStopped":
+      return {
+        ...base,
+        status: "warn",
+        detail: "input-remapper is installed but its service is not running (simulated).",
+        fix: {
+          summary: "Start the input-remapper service.",
+          commands: ["sudo systemctl enable --now input-remapper.service"],
+          requiresRoot: true,
+        },
+      };
+    case "noGestures":
+      return {
+        ...base,
+        status: "warn",
+        detail: "input-remapper 2.2.1 is running, without gesture support (simulated).",
+        fix: null,
+      };
+    case "ready":
+      return {
+        ...base,
+        status: "pass",
+        detail: "input-remapper is running with gesture support (simulated).",
+        fix: null,
+      };
+  }
 }
