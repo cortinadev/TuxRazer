@@ -194,9 +194,9 @@ describe("apply and stop", () => {
     await user.click(btn("Edit Wheel click"));
     await user.click(screen.getByRole("radio", { name: "Gesture" }));
     await user.click(screen.getByRole("button", { name: "Done" }));
-    // The Hyprland helper suggests binds for the gesture combos.
+    // The Hyprland helper suggests binds for the gesture combos (Lua by default).
     expect(within(section).getByRole("textbox", { name: "Wheel click · swipe right" })).toHaveValue(
-      "bind = SUPER CTRL, right, workspace, e+1",
+      'hl.bind("SUPER + CTRL + right", hl.dsp.focus({ workspace = "e+1" }))',
     );
     expect(btn("Save and apply")).toBeEnabled();
     api.controls.setRemapper("noGestures");
