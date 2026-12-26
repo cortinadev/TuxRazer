@@ -78,12 +78,14 @@ async fn read_only(p: &OpenRazerProvider) {
     );
     for d in &devices {
         say!(
-            "- {} | id={} | kind={:?} | vidpid={:?} | fw={:?}",
+            "- {} | id={} | kind={:?} | vidpid={:?} | fw={:?} | conn={:?} | parent={:?}",
             d.name,
             d.id,
             d.kind,
             d.vid_pid.map(|v| format!("{:04x}:{:04x}", v.vid, v.pid)),
-            d.firmware
+            d.firmware,
+            d.connection,
+            d.parent_id
         );
         say!("  caps: {:?}", d.capabilities);
         let t = Instant::now();

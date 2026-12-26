@@ -8,6 +8,7 @@ use tuxrazer_core::*;
 pub const HUNTSMAN_ID: &str = "MOCKHV2TKL0001";
 pub const DOCK_ID: &str = "MOCKDOCKPRO0001";
 pub const COBRA_ID: &str = "MOCKCOBRAHS0001";
+pub const COBRA_DOCKED_ID: &str = "MOCKCOBRADK0001";
 
 const RAZER_VID: u16 = 0x1532;
 
@@ -54,6 +55,8 @@ pub fn huntsman_v2_tkl() -> MockDevice {
                 )],
                 ..Default::default()
             },
+            connection: ConnectionKind::Wired,
+            parent_id: Option::None,
         },
         state: DeviceState {
             poll_rate: Some(1000),
@@ -97,6 +100,8 @@ pub fn mouse_dock_pro() -> MockDevice {
                 )],
                 ..Default::default()
             },
+            connection: ConnectionKind::Wired,
+            parent_id: Option::None,
         },
         state: DeviceState {
             lighting: vec![ZoneState {
@@ -148,6 +153,8 @@ pub fn cobra_hyperspeed() -> MockDevice {
                     zone(LightingZone::Logo, &basic, true),
                 ],
             },
+            connection: ConnectionKind::Wireless,
+            parent_id: Option::None,
         },
         state: DeviceState {
             dpi: Some(Dpi { x: 1600, y: 1600 }),
@@ -184,6 +191,31 @@ pub fn cobra_hyperspeed() -> MockDevice {
     }
 }
 
+/// The same mouse sitting on the Mouse Dock Pro: OpenRazer reports it as a
+/// separate "(Docked)" device. Its real PID (00DB) comes from the dock's
+/// `paired_pid`, not from the daemon, which reports the dock's PID.
+pub fn cobra_hyperspeed_docked() -> MockDevice {
+    let mut m = cobra_hyperspeed();
+    m.device.id = COBRA_DOCKED_ID.into();
+    m.device.name = "Cobra HyperSpeed (Docked) (mock)".into();
+    m.device.connection = ConnectionKind::Docked;
+    m.device.parent_id = Some(DOCK_ID.into());
+    m.device.vid_pid = Some(VidPid {
+        vid: RAZER_VID,
+        pid: 0x00DB,
+    });
+    if let Some(b) = m.state.battery.as_mut() {
+        b.percent = 92.0;
+        b.charging = Some(true);
+    }
+    m
+}
+
 pub fn all() -> Vec<MockDevice> {
-    vec![huntsman_v2_tkl(), mouse_dock_pro(), cobra_hyperspeed()]
+    vec![
+        huntsman_v2_tkl(),
+        mouse_dock_pro(),
+        cobra_hyperspeed(),
+        cobra_hyperspeed_docked(),
+    ]
 }

@@ -297,7 +297,7 @@ async fn concurrent_hotplug_and_applies() {
         h.await.unwrap();
     }
     let devs = p.list_devices().await.unwrap();
-    assert_eq!(devs.len(), 3);
+    assert_eq!(devs.len(), fixtures::all().len());
     assert_eq!(devs.iter().filter(|d| d.id == fixtures::DOCK_ID).count(), 1);
 }
 
