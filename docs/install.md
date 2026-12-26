@@ -30,9 +30,13 @@ Without a running OpenRazer daemon the app starts but shows no devices. The in-a
 | Debian / Ubuntu | Ubuntu: `sudo add-apt-repository ppa:openrazer/stable` first. Then `sudo apt install openrazer-meta` |
 | Fedora | Add the `hardware:razer` OBS repository, then `sudo dnf install openrazer-meta`. See the [OpenRazer download page](https://openrazer.github.io/#download) |
 
+### OpenRazer master (needed for Cobra HyperSpeed)
+
+No release supports the Cobra HyperSpeed yet. On Arch, the AUR package `openrazer-git` builds master (for example `paru -S openrazer-git`); validation used commit `d2ef6275`. Master builds may use the `plugdev` group instead of `openrazer`; if the group does not exist, check what the package created and add your user to it.
+
 Then:
 
-1. Add your user to the group OpenRazer uses (`openrazer` on current packages, `plugdev` on some older ones): `sudo gpasswd -a $USER openrazer`.
+1. Add your user to the group OpenRazer uses (`openrazer` on current packages, `plugdev` on some older ones): `sudo gpasswd -a $USER openrazer` (or `plugdev` with `openrazer-git`).
 2. Log out and back in so the group applies.
 3. Make sure the kernel modules are loaded (`razerkbd`, `razermouse`, `razeraccessory`, `razerkraken`); the packages normally load them at boot. To load them manually: `sudo modprobe -a razerkbd razermouse razeraccessory razerkraken`.
 4. The daemon runs as a systemd user service: `systemctl --user enable --now openrazer-daemon.service`.
@@ -48,7 +52,24 @@ systemctl --user restart openrazer-daemon.service
 
 TuxRazer's diagnostics detect this (`sysfs.permissions`) and show these commands. They are never executed for you.
 
-## 3. Build and run
+## 3. Docked mice (optional, unofficial patch)
+
+Upstream OpenRazer cannot talk to a mouse sitting on the Mouse Dock Pro. TuxRazer's owner runs a **locally patched, unofficial OpenRazer**, which this repository does not distribute:
+
+- OpenRazer master,
+- plus the unreviewed pull request [openrazer#2817](https://github.com/openrazer/openrazer/pull/2817), which adds passthrough through the dock (a "get paired devices" query, class `0x00`, id `0xBF`, transaction id `0x3F`, exposed as `paired_slots` and `paired_pid` in sysfs, and "<Mouse> (Docked)" devices in the daemon),
+- plus a `RazerCobraHyperSpeedDocked` class (wireless PID `0x00DB`), which the PR does not include,
+- plus a fix for the dock lighting regression on master (see [compatibility](compatibility.md)).
+
+Risks of the PR's approach: it scans on module load (which may stall the mouse for about 10 s), the daemon polls every 5 s, the driver claims extra dock interfaces, and it changes effect synchronisation for all devices. Do not expect upstream support for a patched build.
+
+Without the patch, TuxRazer shows the dock with lighting only.
+
+## 4. Remapping (optional)
+
+Install input-remapper and enable its service; gestures need the patched package. See [remapping](remapping.md#installing-input-remapper).
+
+## 5. Build and run
 
 ```sh
 git clone https://github.com/cortinadev/TuxRazer.git
@@ -63,15 +84,15 @@ cargo tauri build                        # release build and bundles in target/r
 
 `tauri.conf.json` lists `deb`, `rpm` and `appimage` bundle targets. Build one with `cargo tauri build --bundles deb`.
 
-## 4. Other ways to get it
+## 6. Other ways to get it
 
-- **Arch PKGBUILD:** `packaging/arch/PKGBUILD` builds from the git tag `v0.1.0` (no such tag exists yet, so it cannot be used until a release is tagged). It depends on `webkit2gtk-4.1`, `gtk3`, `libappindicator-gtk3` and lists `openrazer-daemon` as optional. Test it locally with `cd packaging/arch && makepkg -si` after adjusting `source`.
+- **Arch PKGBUILD:** `packaging/arch/PKGBUILD` builds from the git tag `v0.1.0-rc.1`. It depends on `webkit2gtk-4.1`, `gtk3`, `libappindicator-gtk3` and lists `openrazer-daemon` as optional. Build it with `cd packaging/arch && makepkg -si`. That tag predates docked devices and remapping.
 - **CI artifacts:** the `bundle` job of the CI workflow uploads `tuxrazer-linux-bundles` (a `.deb` and an `.AppImage`) on every PR and push to `main`. Download them from the workflow run in GitHub Actions. They are unsigned development builds.
 
-## 5. Tray note
+## 7. Tray note
 
 The tray icon needs a StatusNotifier host. KDE has one; GNOME needs the AppIndicator extension; Hyprland and Sway need a bar with a tray module (for example Waybar `tray`). Without a host the app runs normally and closing the window quits it.
 
-## 6. Troubleshooting
+## 8. Troubleshooting
 
-Open the **Diagnostics** page. It checks the daemon, the user group, DKMS, loaded modules, Secure Boot, USB devices, sysfs permissions, conflicting clients (OpenRGB, Polychromatic, RazerGenie) and tray support, and offers copyable fix commands.
+Open the **Diagnostics** page. It checks the daemon, the user group, DKMS, loaded modules, Secure Boot, USB devices, sysfs permissions, conflicting clients (OpenRGB, Polychromatic, RazerGenie) tray support and input-remapper, and offers copyable fix commands.

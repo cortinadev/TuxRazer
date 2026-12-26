@@ -10,9 +10,10 @@ crates/
   tuxrazer-openrazer/ OpenRazer (zbus) provider
   tuxrazer-mock/      mock provider and fixtures
   tuxrazer-diag/      diagnostics
+  tuxrazer-remap/     remap profiles, input-remapper presets and D-Bus client
 src-tauri/            Tauri app (commands, AppCore, tray, background tasks)
 ui/                   React + TypeScript + Vite; ui/src/bindings is generated
-packaging/            arch/PKGBUILD, linux/ desktop + metainfo, deny.toml
+packaging/            arch/PKGBUILD, input-remapper/ patch, linux/ desktop + metainfo, deny.toml
 docs/                 documentation; research.md and mandate.md are the owner's briefs
 .github/workflows/    ci.yml
 ```

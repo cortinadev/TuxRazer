@@ -2,6 +2,21 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project aims to follow [Semantic Versioning](https://semver.org/). Pre-release versions are not stable.
 
+## [Unreleased]
+
+### Added
+
+- Button and key remapping through input-remapper: keys and combinations, macros (including typed text for `us` and `es` layouts), disable, and MX-Master-style gestures with MacRazer semantics. **Untested on hardware.**
+- A `gesture()` macro patch and PKGBUILD for input-remapper 2.2.1 (`packaging/input-remapper/`).
+- Remap diagnostics, including a warning about input-remapper's permissive D-Bus policy with a hardening drop-in shown as text.
+- Docked devices: connection kind, grouping under the dock, and the paired PID (with a patched, unofficial OpenRazer).
+- Documentation: [remapping](docs/remapping.md).
+
+### Changed
+
+- The main lighting zone is labelled "All LEDs" on multi-zone devices, and other zones it may have changed are flagged.
+- A device that does not acknowledge a command is reported as a timeout, not as disconnected.
+
 ## [0.1.0-rc.1] - 2026-12-26
 
 Pre-release. Not a stable release.

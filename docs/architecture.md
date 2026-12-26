@@ -1,6 +1,6 @@
 # Architecture
 
-TuxRazer is a Tauri 2 app. A Rust core talks to the OpenRazer daemon over the D-Bus session bus; a React/TypeScript UI renders what the core reports. No code in TuxRazer drives hardware directly.
+TuxRazer is a Tauri 2 app. A Rust core talks to the OpenRazer daemon over the D-Bus session bus; a React/TypeScript UI renders what the core reports. No code in TuxRazer drives hardware directly. Button and key remapping goes through input-remapper's root service on the system bus.
 
 ## Components
 
@@ -12,6 +12,11 @@ flowchart LR
     Trait --> OR["tuxrazer-openrazer<br/>zbus client"]
     Trait --> Mock["tuxrazer-mock<br/>in-memory fixtures"]
     OR <-->|"session bus: org.razer"| Daemon[("OpenRazer daemon")]
+    OR -. "read paired_pid" .-> Sys
+    Core --> Remap["tuxrazer-remap<br/>presets, device mapping"]
+    Remap <-->|"system bus: inputremapper.Control"| IR[("input-remapper service (root)")]
+    Remap -. "reads evdev capabilities" .-> Sys
+    Remap --> RemapDisk[("remap profiles and<br/>input-remapper presets")]
     Tauri --> Diag["tuxrazer-diag<br/>read-only checks"]
     Diag -. "reads system state" .-> Sys[("D-Bus, /sys, /proc, udev, groups")]
     Core --> Disk[("profiles JSON<br/>XDG config dir")]
@@ -23,8 +28,9 @@ In a plain browser (`pnpm -C ui dev`) the UI uses its own in-memory TypeScript m
 
 | Path | Responsibility |
 |---|---|
-| `crates/tuxrazer-core` | Data contract (`types.rs`), `DeviceProvider` trait, IPC names (`ipc.rs`), input validation (`validate.rs`), profile storage and diffing (`profiles.rs`). No I/O to devices. Exports TypeScript types via ts-rs. |
-| `crates/tuxrazer-openrazer` | `OpenRazerProvider`: zbus client for `org.razer`, introspection-based capability mapping (`mapping.rs`), hotplug watcher. |
+| `crates/tuxrazer-core` | Data contract (`types.rs`, `remap.rs`), `DeviceProvider` trait, IPC names (`ipc.rs`), input validation (`validate.rs`), profile storage and diffing (`profiles.rs`). No I/O to devices. Exports TypeScript types via ts-rs. |
+| `crates/tuxrazer-openrazer` | `OpenRazerProvider`: zbus client for `org.razer`, introspection-based capability mapping (`mapping.rs`), hotplug watcher, device topology (`topology.rs`). |
+| `crates/tuxrazer-remap` | Remap profile store and validation, sysfs input discovery, preset compiler, input-remapper D-Bus client (`RemapService`). |
 | `crates/tuxrazer-mock` | `MockProvider` with fixtures for Huntsman V2 TKL, Mouse Dock Pro and Cobra HyperSpeed, plus test hooks. |
 | `crates/tuxrazer-diag` | Diagnostics: probes the system (`SystemProbe` trait, real and fake) and builds a `DiagnosticReport` with per-distro `FixHint`s. Never writes or escalates. |
 | `src-tauri` | Tauri shell: `core.rs` (`AppCore`, testable without Tauri), `commands.rs` (thin wrappers), `tray.rs`, background tasks in `lib.rs`. |
@@ -34,12 +40,13 @@ In a plain browser (`pnpm -C ui dev`) the UI uses its own in-memory TypeScript m
 
 All types are in `crates/tuxrazer-core/src/types.rs`; JSON is camelCase and enums with data use a `{"kind": ...}` tag. Summary:
 
-- `Device`: id (the OpenRazer serial), name, `DeviceKind`, optional `VidPid` and firmware, backend name, `Capabilities`.
+- `Device`: id (the OpenRazer serial), name, `DeviceKind`, optional `VidPid` and firmware, backend name, `Capabilities`, `connection` (`wired`, `wireless`, `docked`, `bluetooth`, `unknown`) and optional `parentId`.
 - `Capabilities`: optional DPI (min, max, step, separate X/Y, max stages), poll rates, battery and charging flags, optional idle-time and low-battery ranges, and per-zone lighting (supported effects, brightness).
 - `DeviceState`: every field optional (DPI, DPI stages, poll rate, battery, idle time, low-battery threshold, per-zone brightness and effect). Absent means unsupported or unreadable right now.
 - `SettingChange`: one write (`dpi`, `dpiStages`, `pollRate`, `brightness`, `effect`, `idleTime`, `lowBatteryThreshold`).
 - `Effect`: none, static, spectrum, wave, breath (single/dual/random), reactive, starlight (single/dual/random).
 - `Profile` (schema version 1), `ApplyReport` (applied / unchanged / failed), `DeviceEvent`, `BackendStatus`, `TuxError`, `DiagnosticReport`.
+- Remapping (`remap.rs`): `RemapProfile` (schema version 1) of `Binding { input, action }`, where `RemapAction` is `keys`, `macro`, `disable` or `gesture`; `RemapInput`, `RemapStatus`, `DeviceRemapState`. Inputs and outputs are Linux evdev names (`BTN_SIDE`, `KEY_LEFTCTRL`).
 
 ## IPC
 
@@ -57,6 +64,13 @@ Commands (from `crates/tuxrazer-core/src/ipc.rs`; every command rejects with a s
 | `delete_profile` | `{ id: string }` | `null` |
 | `apply_profile` | `{ profileId: string, deviceId: string }` | `ApplyReport` |
 | `profile_from_device` | `{ deviceId: string, name: string }` | `Profile` (not saved) |
+| `remap_status` | none | `RemapStatus` |
+| `device_remap_state` | `{ deviceId: string }` | `DeviceRemapState` |
+| `list_remap_profiles` | `{ deviceId: string \| null }` | `RemapProfile[]` |
+| `save_remap_profile` | `{ profile: RemapProfile }` | `RemapProfile` |
+| `delete_remap_profile` | `{ id: string }` | `null` |
+| `apply_remap_profile` | `{ id: string }` | `DeviceRemapState` |
+| `stop_remap` | `{ deviceId: string }` | `DeviceRemapState` |
 
 Event `tuxrazer://device-event` carries a `DeviceEvent`: `added`, `removed`, `stateChanged`, `backendDown`, `backendUp`. Backend selection: env `TUXRAZER_PROVIDER` = `openrazer` (default) or `mock`, case-insensitive.
 
@@ -68,9 +82,32 @@ ts-rs generates `ui/src/bindings/*.ts` from the Rust types. `.cargo/config.toml`
 
 For each device object (`/org/razer/device/<serial>`) the provider calls D-Bus introspection and records which interfaces and methods exist. Capabilities are derived only from that: for example DPI exists if the DPI getter/setter pair is present, an effect is offered for a zone only if its `set*` method exists. There are no per-model tables. Where OpenRazer does not report a range, the mapping uses fixed conventions (`mapping.rs`): DPI floor 100 with step 50, at most 5 DPI stages, idle time 60 to 900 s, low-battery threshold 5 to 25 %. Wave direction uses OpenRazer's values (1 right, 2 left). These conventions are not yet confirmed on hardware.
 
+## Device topology
+
+`connection` comes from the OpenRazer name suffix, for example "(Docked)". For docked devices (`topology.rs`):
+
+- `parentId` is set when exactly one dock reports the same VID:PID as the docked device (the daemon reports the dock's `1532:00A4` for it).
+- The docked device's real PID (for example `00DB`) is read from the dock driver's `paired_pid` sysfs attribute, read-only and with a time limit. It is used only when exactly one docked device and one matching node exist; otherwise `vidPid` is cleared rather than showing the dock's.
+
+`paired_pid` exists only in the patched OpenRazer ([install](install.md#3-docked-mice-optional-unofficial-patch)). The UI groups children under their parent and shows the connection.
+
+## Remapping
+
+```mermaid
+flowchart LR
+    UI["Buttons section"] --> S["RemapService"]
+    S --> Store[("tuxrazer/remaps/*.json")]
+    S --> Sys[("/sys: evdev capabilities")]
+    S --> Preset[("input-remapper-2/presets")]
+    S -->|"set_config_dir, start_injecting,<br/>get_state, stop_injecting"| IR["inputremapper.Control"]
+    IR --> Dev["grabbed device → uinput"]
+```
+
+`devices.rs` maps a TuxRazer device (its dock, if docked) to its evdev nodes and to input-remapper's device group, and reproduces input-remapper's `origin_hash` from sysfs. `compile.rs` emits one mapping per node that advertises an input. The preset format and D-Bus subset follow input-remapper 2.2.1 (see [research](research.md)); `install.rs` detects the `gesture()` patch by its installed file. Behaviour and limits are in [remapping](remapping.md).
+
 ## Error model
 
-Every failure crosses the boundary as `TuxError { kind, message, detail }`. `message` is user-presentable; raw daemon output (such as Python tracebacks) goes to `detail`. Kinds: `backendUnavailable` (daemon not on the bus), `permissionDenied`, `unsupported`, `disconnected` (device unplugged or asleep; also returned for a device that was seen and has since been removed), `invalid` (validation failure), `notFound` (only for an id that was never seen), `timeout`, `io`, `internal`. D-Bus calls time out after 5 s and the connection after 3 s.
+Every failure crosses the boundary as `TuxError { kind, message, detail }`. `message` is user-presentable; raw daemon output (such as Python tracebacks) goes to `detail`. Kinds: `backendUnavailable` (daemon not on the bus), `permissionDenied`, `unsupported`, `disconnected` (device unplugged or asleep; also returned for a device that was seen and has since been removed), `invalid` (validation failure), `notFound` (for an id that was never seen, or input nodes that cannot be found), `timeout` (including a device that did not acknowledge a command), `io`, `internal`. D-Bus calls time out after 5 s and the connection after 3 s.
 
 ## Event flow
 
@@ -83,13 +120,15 @@ The provider does not poll; polling is an app-layer concern (`provider.rs`).
 
 ## Profiles
 
+These are settings profiles; remap profiles are separate (`tuxrazer/remaps/`).
+
 Profiles are one JSON file each in `$XDG_CONFIG_HOME/tuxrazer/profiles/` (falling back to `~/.config`), with a `schemaVersion` (currently 1). A migration hook exists but no migrations are needed yet; files from a newer version are rejected as unsupported. Limits: 1 MiB per file, 128-character names, 256 settings. Ids are `[A-Za-z0-9_-]`, 1 to 64 characters, so they cannot form paths. Unreadable files are skipped with a warning rather than failing the list.
 
 A profile holds the desired settings and the device it targets (serial, falling back to VID:PID model). **Diff-apply:** `apply_profile` reads the device's current state and splits the profile's settings into those that must be written and those already in effect (`unchanged`, brightness compared with a 0.5 tolerance). Only the first group is written, each one validated first. Failures are reported per setting in `ApplyReport.failed` without aborting the rest. `profile_from_device` builds a profile from the current state without saving it.
 
 ## Security model
 
-- **No root.** The app never runs privileged and never asks for elevation. Device access goes through the user's membership of the OpenRazer group.
+- **No root.** The app never runs privileged and never asks for elevation. Remapping delegates to input-remapper's root service, whose default D-Bus policy is permissive; diagnostics warn and offer a hardening drop-in as text ([remapping](remapping.md#security-hardening-recommended)). Device access goes through the user's membership of the OpenRazer group.
 - **Fixes are never executed.** Diagnostics only return `FixHint { summary, commands, requiresRoot }` text; the UI offers to copy it. Probes are read-only and do not activate the daemon.
 - **Input validation.** Device and profile ids are charset- and length-checked; `validate_change` checks every write against the device's capabilities (DPI range and X/Y support, poll rate in the supported list, brightness 0 to 100 and finite, effect supported for the zone, effect speed ranges, idle/battery ranges). Providers also re-check defensively.
 - **Webview hardening.** Strict CSP in `tauri.conf.json` (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, `form-action 'none'`, connections only to `self` and the Tauri IPC) and `freezePrototype`.

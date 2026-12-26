@@ -13,19 +13,30 @@ TuxRazer is pre-release. Status below reflects the repository, not a promise of 
 | Packaging: Arch PKGBUILD, deb/AppImage CI bundles, desktop file and metainfo | Done |
 | QA round 1 and its fixes (PRs #5, #6, #7): contract, provider, fake D-Bus daemon, UI and app-core tests | Done |
 | Partial physical validation: Huntsman V2 TKL and Mouse Dock Pro, reads and a few reversible writes, daemon restart (see [compatibility](compatibility.md)) | Done |
-| Remaining physical validation: poll-rate and other effect writes, Dock writes, USB unplug/replug, wireless mice | In progress |
+| Remaining physical validation: remapping, power settings and profiles on the Cobra, USB unplug/replug, the Cobra dongle | In progress |
+| Docked devices: connection kind, dock grouping, paired PID (needs a patched OpenRazer) | Done |
+| Remap v1 code: input-remapper backend, UI, gesture patch and diagnostics (PRs #12, #13, #14) | Done, **untested on hardware** |
 | Documentation (this set) | In progress |
-| v0.1.0-rc.1 (pre-release) | Next, see below. Not a stable release; No stable release before physical validation, licence and security review |
+| v0.1.0-rc.1 (pre-release) | Published, see below. No stable release before physical validation, licence and security review |
 
-## v0.1.0-rc.1 (pre-release)
+## v0.1.0-rc.1 (published pre-release)
 
 - **Included:** device detection and hotplug via OpenRazer, capability-driven DPI, polling rate, lighting, battery and power cards, profiles with diff-apply, diagnostics with copyable fix commands, optional tray, mock mode, deb/AppImage CI bundles and the Arch PKGBUILD.
 - **Validated on hardware:** only what [compatibility.md](compatibility.md) lists (Huntsman V2 TKL, Mouse Dock Pro, daemon restart).
 - **Known gaps:** those below. In short, no DPI stage editing, no `availableDPI` devices, unconfirmed wave direction and idle/battery ranges, no physical unplug/replug test, no mouse or wireless hardware tested.
 - **Not a stable release.** A stable 1.0 needs broader physical validation plus licence and security review.
 
+## Next
+
+1. Validate remapping and gestures on hardware.
+2. Propose the `gesture()` macro to input-remapper upstream.
+3. Upstream the Cobra HyperSpeed docked class and report the dock lighting regression to OpenRazer, only with the owner's approval.
+4. Extend the "possibly outdated" zone note to lighting changes made by applying a profile.
+5. Emit an event when a device's dock (`parentId`) or `vidPid` changes.
+
 ## Known gaps
 
+- **Remapping:** untested on hardware; no autoload, no per-application profiles; deleting the active profile does not stop the injection.
 - **DPI stage editing:** the UI can switch the active on-device stage but not edit stage values.
 - **`availableDPI` devices:** devices that report DPI through an available-DPI list are not mapped yet.
 - **Wave direction:** the left/right values (right 1, left 2) follow OpenRazer conventions and are unconfirmed on hardware.
@@ -38,11 +49,11 @@ TuxRazer is pre-release. Status below reflects the repository, not a promise of 
 
 | Item | Rationale |
 |---|---|
-| Key remapping and macros | Wayland has no portable global input capture; lessons from input-remapper say this needs a separate privileged evdev/uinput daemon authorised via polkit, never the GUI. Prefer onboard remapping through OpenRazer where available. |
+| Remap autoload and per-application profiles | Remapping v1 applies only on request. |
 | Advanced effects and custom matrix | Per-key and frame effects (`setCustom`, `setKeyRow`, ripple) need a matrix editor the MVP does not have. |
 | Direct HID backend | Possible for devices OpenRazer lacks, but must not compete with OpenRazer for the same device. |
 | OpenRGB SDK backend | Lets TuxRazer drive devices through an OpenRGB server over TCP. |
 | Cross-device sync | Apply one look across several devices. Out of MVP scope. |
-| OpenRazer master features (for example Cobra HyperSpeed) | Becomes usable once a release ships them; capability detection should pick them up without new tables. |
+| OpenRazer releases with master features (for example Cobra HyperSpeed) | Works on master today; capability detection should pick it up from a release without new tables. |
 | Kiyo X via V4L2 | OpenRazer does not cover webcams; V4L2 controls would be a separate provider. |
 | Headset support (for example BlackShark V2 Pro) | Not supported by OpenRazer today; depends on upstream or an HID backend. |
