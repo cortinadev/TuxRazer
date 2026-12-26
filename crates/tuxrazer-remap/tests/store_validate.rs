@@ -278,3 +278,36 @@ fn inputs_must_exist_on_the_device() {
     p.bindings = vec![bind("BTN_RIGHT", RemapAction::Disable)];
     assert!(validate_profile(&p, &inputs).is_ok());
 }
+
+/// Long combos add up: 200 steps of 6 keys compile to 1200 tasks, past
+/// input-remapper's parser limit, so they are refused before any layout is
+/// known. 150 such steps (900 tasks) are still fine.
+#[test]
+fn macro_task_limit_counts_every_key() {
+    use tuxrazer_remap::validate::MAX_MACRO_TASKS;
+    let six = MacroStep::Keys {
+        combo: keys(&[
+            "KEY_LEFTCTRL",
+            "KEY_LEFTSHIFT",
+            "KEY_LEFTALT",
+            "KEY_LEFTMETA",
+            "KEY_RIGHTCTRL",
+            "KEY_A",
+        ]),
+    };
+    let check = |n: usize| {
+        let mut p = profile(vec![bind(
+            "BTN_SIDE",
+            RemapAction::Macro {
+                steps: vec![six.clone(); n],
+            },
+        )]);
+        p.id = "r1".into();
+        check_profile(&p)
+    };
+    assert_eq!(MAX_MACRO_TASKS / 6, 150);
+    assert!(check(150).is_ok());
+    let e = check(200).unwrap_err();
+    assert_eq!(e.kind, ErrorKind::Invalid);
+    assert!(e.message.contains("1200 steps, max 900"), "{}", e.message);
+}

@@ -14,11 +14,34 @@ pub const MAX_COMBO_KEYS: usize = 6;
 pub const MAX_MACRO_STEPS: usize = 200;
 pub const MAX_WAIT_MS: u32 = 10_000;
 pub const MAX_TEXT_CHARS: usize = 500;
+/// Chained tasks a compiled macro may have, counting every `key()`,
+/// `modify()` and `wait()` after text expansion. input-remapper 2.2.1
+/// parses chains recursively and drops the mapping on `RecursionError`
+/// at about 986 tasks (while still reporting RUNNING), so stay well below.
+pub const MAX_MACRO_TASKS: usize = 900;
 pub const MIN_GESTURE_THRESHOLD: u32 = 10;
 pub const MAX_GESTURE_THRESHOLD: u32 = 1000;
 
 fn invalid(msg: impl Into<String>) -> TuxError {
     TuxError::new(ErrorKind::Invalid, msg)
+}
+
+/// Refuses a macro of `tasks` compiled tasks above [`MAX_MACRO_TASKS`].
+pub fn check_macro_tasks(tasks: usize) -> TuxResult<()> {
+    if tasks > MAX_MACRO_TASKS {
+        return Err(invalid(format!(
+            "Macro too long after expansion: {tasks} steps, max {MAX_MACRO_TASKS}"
+        )));
+    }
+    Ok(())
+}
+
+/// Tasks in a compiled macro symbol (`key(A).modify(B, key(C))` = 3).
+pub fn macro_task_count(symbol: &str) -> usize {
+    ["key(", "modify(", "wait("]
+        .iter()
+        .map(|t| symbol.matches(t).count())
+        .sum()
 }
 
 pub fn validate_remap_id(id: &str) -> TuxResult<()> {
@@ -68,7 +91,15 @@ fn check_action(action: &RemapAction) -> TuxResult<()> {
             if steps.is_empty() || steps.len() > MAX_MACRO_STEPS {
                 return Err(invalid(format!("A macro needs 1–{MAX_MACRO_STEPS} steps")));
             }
+            // Lower bound before the layout is known: one task per key and
+            // character. `compile` checks the exact count after expansion.
+            let mut tasks = 0;
             for s in steps {
+                tasks += match s {
+                    MacroStep::Keys { combo } => combo.len(),
+                    MacroStep::WaitMs { .. } => 1,
+                    MacroStep::Text { text } => text.chars().count(),
+                };
                 match s {
                     MacroStep::Keys { combo } => check_combo(combo)?,
                     MacroStep::WaitMs { ms } => {
@@ -88,7 +119,7 @@ fn check_action(action: &RemapAction) -> TuxResult<()> {
                     }
                 }
             }
-            Ok(())
+            check_macro_tasks(tasks)
         }
         RemapAction::Gesture { gesture } => {
             let g = gesture;
