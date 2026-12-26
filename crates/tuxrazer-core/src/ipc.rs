@@ -22,6 +22,12 @@
 //! | `stop_remap`        | `{ deviceId: string }`                       | `DeviceRemapState`       |
 //! | `lighting_prefs`    | `{ deviceId: string }`                       | `DeviceLightingPrefs`    |
 //! | `save_lighting_prefs` | `{ deviceId: string, prefs: DeviceLightingPrefs }` | `DeviceLightingPrefs` |
+//! | `device_image`      | `{ deviceId: string }`                       | `DeviceImage \| null`    |
+//! | `image_prefs`       | –                                            | `ImagePrefs`             |
+//! | `set_image_prefs`   | `{ enabled: boolean }`                       | `ImagePrefs`             |
+//!
+//! `device_image` downloads only while `ImagePrefs.enabled` is on, and only
+//! from `images::ALLOWED_IMAGE_HOSTS`; otherwise `src` is `null`.
 //!
 //! Every command rejects with a serialized `TuxError`.
 //! The lighting preference commands only read or write

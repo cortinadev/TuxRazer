@@ -22,6 +22,8 @@ use zbus::message::Type as MsgType;
 
 pub const HUNTSMAN_XML: &str = include_str!("../../fixtures/huntsman_v2_tkl.introspect.xml");
 pub const DOCK_XML: &str = include_str!("../../fixtures/mouse_dock_pro.introspect.xml");
+/// A made-up URL on the daemon's image host (never fetched by tests).
+pub const HUNTSMAN_IMAGE: &str = "https://dl.razerzone.com/src/0000/test-1-en-v1.png";
 pub const HUNTSMAN_SERIAL: &str = "XX0000000000001";
 pub const DOCK_SERIAL: &str = "XX0000000000002";
 pub const MOUSE_SERIAL: &str = "XX0000000000003";
@@ -187,6 +189,7 @@ impl FakeDevice {
             ("getDeviceType", R::S("keyboard".into())),
             ("getVidPid", R::Ai(vec![0x1532, 0x026b])),
             ("getFirmware", R::S("v1.02".into())),
+            ("getDeviceImage", R::S(HUNTSMAN_IMAGE.into())),
             (
                 "getSupportedPollRates",
                 R::Aq(vec![8000, 125, 250, 500, 1000, 2000, 4000]),

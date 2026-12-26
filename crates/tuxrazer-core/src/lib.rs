@@ -2,6 +2,7 @@
 //! TuxRazer core: data contract and provider trait shared by all backends
 //! and exported to the TypeScript UI.
 
+pub mod images;
 pub mod ipc;
 pub mod lighting;
 pub mod profiles;

@@ -1035,3 +1035,36 @@ fn stuck_sysfs_read_does_not_block_enumeration() {
         );
     });
 }
+
+/// `getDeviceImage` is a local D-Bus read; a device whose introspection lacks
+/// it, or whose read fails, has no image.
+#[test]
+fn device_image_url_is_read_when_exposed() {
+    with_private_bus(|| async {
+        let fake = FakeRazer::start(vec![
+            (HUNTSMAN_SERIAL, FakeDevice::huntsman()),
+            (DOCK_SERIAL, FakeDevice::dock()),
+            (MOUSE_SERIAL, FakeDevice::mouse()),
+        ])
+        .await;
+        let p = provider();
+        assert_eq!(
+            p.device_image_url(HUNTSMAN_SERIAL)
+                .await
+                .unwrap()
+                .as_deref(),
+            Some(HUNTSMAN_IMAGE)
+        );
+        // The dock fixture lists the method but the fake has no value: the
+        // failed read is `None`, not an error.
+        assert_eq!(p.device_image_url(DOCK_SERIAL).await.unwrap(), None);
+        // The synthetic mouse does not list the method: never called.
+        assert_eq!(p.device_image_url(MOUSE_SERIAL).await.unwrap(), None);
+        assert!(
+            fake.calls("getDeviceImage")
+                .iter()
+                .all(|c| !c.path.ends_with(MOUSE_SERIAL))
+        );
+        assert!(p.device_image_url("bad id").await.is_err());
+    });
+}
