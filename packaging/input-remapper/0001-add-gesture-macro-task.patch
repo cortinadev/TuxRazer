@@ -1,0 +1,682 @@
+From cd2e3710bd9c530320bd73c4d21a9c1869f9baca Mon Sep 17 00:00:00 2001
+From: cortinadev <92862094+cortinadev@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 03:11:52 +0100
+Subject: [PATCH] Add a gesture() macro task for MX-Master-style swipe gestures
+
+gesture(threshold=50, up=..., down=..., left=..., right=..., click=...)
+
+While the trigger is held, the net REL_X/REL_Y movement of the device is
+summed up. The first time the movement along one axis reaches the
+threshold, the macro of that direction runs, once per hold (dominant
+axis, an exact diagonal counts as horizontal, up is negative REL_Y). If
+the trigger is released and nothing fired, `click` runs. Pressing any
+other key or button during the hold cancels: nothing runs. Movement
+events are only observed, so the cursor keeps moving.
+
+The behaviour follows the gesture button of MacRazer
+(https://github.com/SorcRR/MacRazer, GPL-2.0-or-later,
+GestureRecognizer.swift and ButtonRemapper.swift). It was reimplemented
+from its description; no code was copied.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ inputremapper/injection/macros/parse.py       |   2 +
+ .../injection/macros/tasks/gesture.py         | 194 +++++++++
+ readme/macros.md                              |  35 ++
+ tests/unit/test_macros/test_gesture.py        | 377 ++++++++++++++++++
+ 4 files changed, 608 insertions(+)
+ create mode 100644 inputremapper/injection/macros/tasks/gesture.py
+ create mode 100644 tests/unit/test_macros/test_gesture.py
+
+diff --git a/inputremapper/injection/macros/parse.py b/inputremapper/injection/macros/parse.py
+index 60ae91d..07fc09c 100644
+--- a/inputremapper/injection/macros/parse.py
++++ b/inputremapper/injection/macros/parse.py
+@@ -31,6 +31,7 @@ from inputremapper.injection.macros.raw_value import RawValue
+ from inputremapper.injection.macros.task import Task
+ from inputremapper.injection.macros.tasks.add import AddTask
+ from inputremapper.injection.macros.tasks.event import EventTask
++from inputremapper.injection.macros.tasks.gesture import GestureTask
+ from inputremapper.injection.macros.tasks.hold import HoldTask
+ from inputremapper.injection.macros.tasks.hold_keys import HoldKeysTask
+ from inputremapper.injection.macros.tasks.if_eq import IfEqTask
+@@ -82,6 +83,7 @@ class Parser:
+         "add": AddTask,
+         "mod_tap": ModTapTask,
+         "parallel": ParallelTask,
++        "gesture": GestureTask,
+         # Those are only kept for backwards compatibility with old macros. The space for
+         # writing macro was very constrained in the past, so shorthands were introduced:
+         "m": ModifyTask,
+diff --git a/inputremapper/injection/macros/tasks/gesture.py b/inputremapper/injection/macros/tasks/gesture.py
+new file mode 100644
+index 0000000..174bcfa
+--- /dev/null
++++ b/inputremapper/injection/macros/tasks/gesture.py
+@@ -0,0 +1,194 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++# input-remapper - GUI for device specific keyboard mappings
++# Copyright (C) 2025 sezanzeb <b8x45ygc9@mozmail.com>
++#
++# This file is part of input-remapper.
++#
++# input-remapper is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# input-remapper is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++# along with input-remapper.  If not, see <https://www.gnu.org/licenses/>.
++
++# The behaviour of this task follows the gesture button of MacRazer
++# (https://github.com/SorcRR/MacRazer, GPL-2.0-or-later, GestureRecognizer.swift):
++# fire once when the net movement on one axis reaches a threshold, dominant axis
++# wins, a tie goes horizontal, click on release if nothing fired, another button
++# cancels. The behaviour was reimplemented here; no code was copied.
++
++from __future__ import annotations
++
++import asyncio
++from typing import Optional, Set, Tuple
++
++from evdev.ecodes import EV_KEY, EV_REL, REL_X, REL_Y
++
++from inputremapper.configs.validation_errors import MacroError
++from inputremapper.injection.macros.argument import ArgumentConfig
++from inputremapper.injection.macros.macro import Macro
++from inputremapper.injection.macros.task import Task
++from inputremapper.input_event import InputEvent
++from inputremapper.logging.logger import logger
++
++
++DEFAULT_THRESHOLD = 50
++
++
++class GestureTask(Task):
++    """Swipe gestures while the trigger is held, like the gesture button of a
++    Logitech MX Master.
++
++    While the trigger is held, the net REL_X/REL_Y movement of the device is summed
++    up. The first time the movement along one axis reaches `threshold`, the macro of
++    that direction runs, once per hold. The dominant axis wins, and an exact diagonal
++    counts as horizontal. Up is negative REL_Y.
++
++    If the trigger is released and no direction fired, `click` runs.
++    If another key or button is pressed during the hold, nothing runs.
++
++    The movement events are only observed, not consumed: the cursor keeps moving.
++    """
++
++    argument_configs = [
++        ArgumentConfig(
++            name="threshold",
++            position=0,
++            # None, so that an empty `gesture()` is valid
++            types=[int, float, None],
++            default=DEFAULT_THRESHOLD,
++        ),
++        ArgumentConfig(
++            name="up",
++            position=1,
++            types=[Macro, None],
++            default=None,
++        ),
++        ArgumentConfig(
++            name="down",
++            position=2,
++            types=[Macro, None],
++            default=None,
++        ),
++        ArgumentConfig(
++            name="left",
++            position=3,
++            types=[Macro, None],
++            default=None,
++        ),
++        ArgumentConfig(
++            name="right",
++            position=4,
++            types=[Macro, None],
++            default=None,
++        ),
++        ArgumentConfig(
++            name="click",
++            position=5,
++            types=[Macro, None],
++            default=None,
++        ),
++    ]
++
++    def __init__(self, *args, **kwargs) -> None:
++        super().__init__(*args, **kwargs)
++        threshold_argument = self.get_argument("threshold")
++        if threshold_argument._variable is not None and (
++            threshold_argument._variable.const
++        ):
++            self._validate_threshold(threshold_argument.get_value())
++
++    @staticmethod
++    def _validate_threshold(threshold) -> None:
++        if threshold is not None and threshold <= 0:
++            raise MacroError(
++                msg=f'Expected "threshold" to be positive, but got {threshold}'
++            )
++
++    def _trigger_type_and_codes(self) -> Set[Tuple[int, int]]:
++        """The inputs that trigger this macro. Pressing them doesn't cancel."""
++        combination = getattr(self.mapping, "input_combination", None) or []
++        return {input_config.type_and_code for input_config in combination}
++
++    @staticmethod
++    def _direction(dx: float, dy: float) -> str:
++        if abs(dx) >= abs(dy):
++            return "right" if dx > 0 else "left"
++        return "down" if dy > 0 else "up"
++
++    async def run(self, callback) -> None:
++        assert self.context is not None
++        threshold = self.get_argument("threshold").get_value()
++        if threshold is None:
++            threshold = DEFAULT_THRESHOLD
++        try:
++            self._validate_threshold(threshold)
++        except MacroError as error:
++            # A $variable with a bad value. Do nothing rather than fire on any
++            # movement.
++            logger.error(str(error))
++            await self._trigger_release_event.wait()
++            return
++
++        trigger_inputs = self._trigger_type_and_codes()
++        decided = asyncio.Event()
++        state: dict = {"dx": 0, "dy": 0, "direction": None, "cancelled": False}
++
++        async def listener(event: InputEvent) -> None:
++            if decided.is_set() or not self.is_holding():
++                return
++
++            if event.type == EV_KEY:
++                if event.is_pressed() and event.type_and_code not in trigger_inputs:
++                    # Another key or button was pressed: the hold is cancelled.
++                    state["cancelled"] = True
++                    decided.set()
++                return
++
++            if event.type != EV_REL or event.code not in (REL_X, REL_Y):
++                return
++
++            if event.code == REL_X:
++                state["dx"] += event.value
++            else:
++                state["dy"] += event.value
++
++            # Decided synchronously, so two events of the same frame can't both fire.
++            if max(abs(state["dx"]), abs(state["dy"])) >= threshold:
++                state["direction"] = self._direction(state["dx"], state["dy"])
++                decided.set()
++
++        if self.is_holding():
++            self.add_event_listener(listener)
++            decided_task = asyncio.ensure_future(decided.wait())
++            release_task = asyncio.ensure_future(self._trigger_release_event.wait())
++            try:
++                await asyncio.wait(
++                    [decided_task, release_task],
++                    return_when=asyncio.FIRST_COMPLETED,
++                )
++            finally:
++                self.remove_event_listener(listener)
++                decided_task.cancel()
++                release_task.cancel()
++
++        direction: Optional[str] = state["direction"]
++        if direction is not None:
++            macro = self.get_argument(direction).get_value()
++            if macro:
++                await macro.run(callback)
++        elif not state["cancelled"]:
++            # Released without a swipe: a plain click.
++            click = self.get_argument("click").get_value()
++            if click:
++                await click.run(callback)
++
++        # The macro stays active as long as the trigger is held.
++        await self._trigger_release_event.wait()
+diff --git a/readme/macros.md b/readme/macros.md
+index 4ed488b..eb16493 100644
+--- a/readme/macros.md
++++ b/readme/macros.md
+@@ -393,6 +393,41 @@ Bear in mind that anti-cheat software might detect macros in games.
+ > if_single(key(KEY_A), key(KEY_B), timeout=1000)
+ > ```
+ 
++### gesture
++
++> Swipe gestures while the key that is mapped to the macro is held down, like the
++> gesture button of a Logitech MX Master.
++>
++> While the key is held, the net REL_X and REL_Y movement of the device is added up.
++> The first time the movement along one axis reaches `threshold`, the macro of that
++> direction runs, only once per hold. The axis with more movement wins, an exact
++> diagonal counts as horizontal. Moving right and back left again adds up to nothing.
++>
++> If the key is released and no direction ran, `click` runs. If another key or button
++> is pressed while the key is held, nothing runs.
++>
++> The mouse movement is not consumed, the cursor keeps moving during the gesture.
++> Map the button alone (not as a combination) and use a target that can emit all
++> the outputs, for example `keyboard + mouse` if `click` re-emits a mouse button.
++>
++> ```ts
++> gesture(
++>     threshold: int | float = 50,
++>     up: Macro | None,
++>     down: Macro | None,
++>     left: Macro | None,
++>     right: Macro | None,
++>     click: Macro | None
++> )
++> ```
++>
++> Examples:
++>
++> ```ts
++> gesture(up=key(KEY_PAGEUP), down=key(KEY_PAGEDOWN), click=key(BTN_SIDE))
++> gesture(threshold=80, left=modify(KEY_LEFTMETA, key(KEY_LEFT)), right=modify(KEY_LEFTMETA, key(KEY_RIGHT)))
++> ```
++
+ ### parallel
+ 
+ > Run all provided macros in parallel.
+diff --git a/tests/unit/test_macros/test_gesture.py b/tests/unit/test_macros/test_gesture.py
+new file mode 100644
+index 0000000..c97ae2e
+--- /dev/null
++++ b/tests/unit/test_macros/test_gesture.py
+@@ -0,0 +1,377 @@
++#!/usr/bin/env python3
++# -*- coding: utf-8 -*-
++# input-remapper - GUI for device specific keyboard mappings
++# Copyright (C) 2025 sezanzeb <b8x45ygc9@mozmail.com>
++#
++# This file is part of input-remapper.
++#
++# input-remapper is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# input-remapper is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++# along with input-remapper.  If not, see <https://www.gnu.org/licenses/>.
++
++import asyncio
++import unittest
++
++import evdev
++from evdev.ecodes import (
++    EV_KEY,
++    EV_REL,
++    REL_X,
++    REL_Y,
++    REL_WHEEL,
++    BTN_LEFT,
++    BTN_RIGHT,
++    BTN_SIDE,
++    KEY_U,
++    KEY_D,
++    KEY_L,
++    KEY_R,
++    KEY_A,
++)
++
++from inputremapper.configs.input_config import InputCombination, InputConfig
++from inputremapper.configs.mapping import Mapping
++from inputremapper.configs.preset import Preset
++from inputremapper.configs.validation_errors import MacroError
++from inputremapper.injection.context import Context
++from inputremapper.injection.event_reader import EventReader
++from inputremapper.injection.global_uinputs import GlobalUInputs, UInput
++from inputremapper.injection.macros.parse import Parser
++from inputremapper.injection.mapping_handlers.mapping_parser import MappingParser
++from inputremapper.input_event import InputEvent
++from tests.lib.fixtures import fixtures
++from tests.lib.test_setup import test_setup
++from tests.unit.test_macros.macro_test_base import DummyMapping, MacroTestBase
++
++GESTURE = (
++    "gesture(threshold=50, up=key(KEY_U), down=key(KEY_D), "
++    "left=key(KEY_L), right=key(KEY_R), click=key(BTN_SIDE))"
++)
++
++
++def tap(code):
++    return [(EV_KEY, code, 1), (EV_KEY, code, 0)]
++
++
++@test_setup
++class TestGesture(MacroTestBase):
++    async def send(self, event: InputEvent):
++        """Hand an event of the source device to the listeners, like the
++        EventReader does."""
++        for listener in self.context.listeners.copy():
++            await listener(event)
++        await asyncio.sleep(0)
++
++    async def move(self, dx=0, dy=0):
++        if dx:
++            await self.send(InputEvent.rel(REL_X, dx))
++        if dy:
++            await self.send(InputEvent.rel(REL_Y, dy))
++
++    async def press(self, macro):
++        await self.trigger_sequence(macro, InputEvent.key(BTN_SIDE, 1))
++        await asyncio.sleep(0.02)
++
++    async def release(self, macro):
++        await self.release_sequence(macro, InputEvent.key(BTN_SIDE, 0))
++        await asyncio.sleep(0.1)
++
++    def parse(self, code=GESTURE):
++        return Parser.parse(code, self.context, DummyMapping)
++
++    async def test_fires_once(self):
++        macro = self.parse()
++        await self.press(macro)
++        for _ in range(10):
++            await self.move(dx=20)
++        await asyncio.sleep(0.1)
++        self.assertListEqual(self.result, tap(KEY_R))
++        # More movement in any direction doesn't fire again
++        for _ in range(10):
++            await self.move(dx=-30, dy=-30)
++        await asyncio.sleep(0.1)
++        self.assertListEqual(self.result, tap(KEY_R))
++        # The macro is held as long as the button is
++        self.assertTrue(macro.running)
++        await self.release(macro)
++        # No click after a swipe
++        self.assertListEqual(self.result, tap(KEY_R))
++        self.assertFalse(macro.running)
++
++    async def test_fires_during_the_hold(self):
++        macro = self.parse()
++        await self.press(macro)
++        await self.move(dy=-60)
++        await asyncio.sleep(0.1)
++        self.assertListEqual(self.result, tap(KEY_U))
++        self.assertTrue(macro.running)
++        await self.release(macro)
++
++    async def test_each_direction(self):
++        for (dx, dy), code in [
++            ((0, -50), KEY_U),
++            ((0, 50), KEY_D),
++            ((-50, 0), KEY_L),
++            ((50, 0), KEY_R),
++        ]:
++            self.result = []
++            macro = self.parse()
++            await self.press(macro)
++            await self.move(dx=dx, dy=dy)
++            await self.release(macro)
++            self.assertListEqual(self.result, tap(code), (dx, dy))
++
++    async def test_dominant_axis(self):
++        macro = self.parse()
++        await self.press(macro)
++        # Both axes grow, y more than x. The movement of x alone is below the
++        # threshold when y crosses it.
++        await self.move(dx=-30, dy=20)
++        await self.move(dx=-10, dy=35)
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(KEY_D))
++
++    async def test_tie_goes_horizontal(self):
++        # evdev reports one axis per event, so with both axes below the threshold
++        # before an event, only the axis of that event can cross it, and it is
++        # the dominant one. An exact tie can only be seen by the decision rule
++        # itself, which is what MacRazer gets with its combined (dx, dy) deltas.
++        from inputremapper.injection.macros.tasks.gesture import GestureTask
++
++        self.assertEqual(GestureTask._direction(50, 50), "right")
++        self.assertEqual(GestureTask._direction(-50, 50), "left")
++        self.assertEqual(GestureTask._direction(50, -50), "right")
++        self.assertEqual(GestureTask._direction(-50, -50), "left")
++        self.assertEqual(GestureTask._direction(49, -50), "up")
++        self.assertEqual(GestureTask._direction(-49, 50), "down")
++
++        # And via events: x and y both at 49, the crossing axis wins
++        macro = self.parse("gesture(left=key(KEY_L), up=key(KEY_U))")
++        await self.press(macro)
++        await self.move(dx=-49, dy=-49)
++        await self.send(InputEvent.rel(REL_X, -1))
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(KEY_L))
++
++    async def test_threshold_edge(self):
++        macro = self.parse()
++        await self.press(macro)
++        await self.move(dx=49)
++        await asyncio.sleep(0.05)
++        self.assertListEqual(self.result, [])
++        await self.move(dx=1)
++        await asyncio.sleep(0.05)
++        self.assertListEqual(self.result, tap(KEY_R))
++        await self.release(macro)
++
++    async def test_net_movement(self):
++        # Going right and back left adds up to nothing, which is a click
++        macro = self.parse()
++        await self.press(macro)
++        for _ in range(4):
++            await self.move(dx=40)
++            await self.move(dx=-40)
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(BTN_SIDE))
++
++    async def test_click_on_release_without_swipe(self):
++        macro = self.parse()
++        await self.press(macro)
++        await self.move(dx=10, dy=-10)
++        await asyncio.sleep(0.1)
++        self.assertListEqual(self.result, [])
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(BTN_SIDE))
++        self.assertFalse(macro.running)
++
++    async def test_click_defaults_to_nothing(self):
++        macro = self.parse("gesture(up=key(KEY_U))")
++        await self.press(macro)
++        await self.release(macro)
++        self.assertListEqual(self.result, [])
++        self.assertFalse(macro.running)
++
++    async def test_missing_direction_does_nothing(self):
++        macro = self.parse("gesture(up=key(KEY_U), click=key(BTN_SIDE))")
++        await self.press(macro)
++        await self.move(dx=80)
++        await self.release(macro)
++        # It fired (nothing), so no click either
++        self.assertListEqual(self.result, [])
++
++    async def test_cancel_on_another_key(self):
++        macro = self.parse()
++        await self.press(macro)
++        await self.move(dx=20)
++        await self.send(InputEvent.key(BTN_RIGHT, 1))
++        await self.move(dx=100)
++        await self.send(InputEvent.key(BTN_RIGHT, 0))
++        await self.release(macro)
++        self.assertListEqual(self.result, [])
++        self.assertFalse(macro.running)
++
++    async def test_cancel_on_keyboard_key(self):
++        macro = self.parse()
++        await self.press(macro)
++        await self.send(InputEvent.key(KEY_A, 1))
++        await self.release(macro)
++        self.assertListEqual(self.result, [])
++
++    async def test_releases_of_other_keys_dont_cancel(self):
++        macro = self.parse()
++        await self.press(macro)
++        await self.send(InputEvent.key(BTN_LEFT, 0))
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(BTN_SIDE))
++
++    async def test_ignores_wheel(self):
++        macro = self.parse()
++        await self.press(macro)
++        for _ in range(10):
++            await self.send(InputEvent.rel(REL_WHEEL, 60))
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(BTN_SIDE))
++
++    async def test_listener_removed(self):
++        macro = self.parse()
++        await self.press(macro)
++        self.assertEqual(len(self.context.listeners), 1)
++        await self.release(macro)
++        self.assertEqual(len(self.context.listeners), 0)
++
++    async def test_next_hold_starts_over(self):
++        macro = self.parse()
++        await self.press(macro)
++        await self.move(dx=30)
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(BTN_SIDE))
++        # The 30 of the last hold don't count
++        await self.press(macro)
++        await self.move(dx=30)
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(BTN_SIDE) + tap(BTN_SIDE))
++        await self.press(macro)
++        await self.move(dx=-50)
++        await self.release(macro)
++        self.assertListEqual(
++            self.result, tap(BTN_SIDE) + tap(BTN_SIDE) + tap(KEY_L)
++        )
++
++    async def test_float_threshold_and_variable(self):
++        macro = self.parse(
++            "set(gesture_t, 20).gesture(threshold=$gesture_t, right=key(KEY_R))"
++        )
++        await self.press(macro)
++        await self.move(dx=20)
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(KEY_R))
++
++        self.result = []
++        macro = self.parse("gesture(12.5, right=key(KEY_R))")
++        await self.press(macro)
++        await self.move(dx=12)
++        await asyncio.sleep(0.02)
++        self.assertListEqual(self.result, [])
++        await self.move(dx=1)
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(KEY_R))
++
++    async def test_invalid_variable_threshold_does_nothing(self):
++        macro = self.parse(
++            "set(gesture_bad, -5).gesture(threshold=$gesture_bad, "
++            "right=key(KEY_R), click=key(BTN_SIDE))"
++        )
++        await self.press(macro)
++        await self.move(dx=100)
++        await self.release(macro)
++        self.assertListEqual(self.result, [])
++        self.assertFalse(macro.running)
++
++    async def test_raises_error(self):
++        self.parse("gesture()")  # no error, everything is optional
++        self.parse(GESTURE)
++        self.parse("gesture(30, key(a), key(b), key(c), key(d), key(e))")
++        self.expect_string_in_error("positive", "gesture(threshold=-1)")
++        self.expect_string_in_error("positive", "gesture(threshold=0)")
++        self.expect_string_in_error("positive", "gesture(-0.5)")
++        self.assertRaises(MacroError, self.parse, "gesture(threshold=a)")
++        self.assertRaises(MacroError, self.parse, "gesture(up=1)")
++        self.assertRaises(MacroError, self.parse, "gesture(foo=key(a))")
++        self.assertRaises(MacroError, self.parse, "gesture(up=key(KEY_FOOBAR))")
++
++
++@test_setup
++class TestGestureEventReader(unittest.IsolatedAsyncioTestCase):
++    """The movement of the device keeps reaching the cursor during a gesture."""
++
++    def setUp(self):
++        self.source = evdev.InputDevice(fixtures.foo_device_2_mouse.path)
++        self.source_hash = fixtures.foo_device_2_mouse.get_device_hash()
++        self.global_uinputs = GlobalUInputs(UInput)
++        self.global_uinputs.is_service = True
++        self.global_uinputs.prepare_all()
++        self.mapping_parser = MappingParser(self.global_uinputs)
++        self.forward_uinput = evdev.UInput(name="test-forward-uinput")
++
++    async def test_rel_events_are_forwarded(self):
++        preset = Preset()
++        preset.add(
++            Mapping.from_combination(
++                InputCombination(
++                    [
++                        InputConfig(
++                            type=EV_KEY,
++                            code=BTN_LEFT,
++                            origin_hash=self.source_hash,
++                        )
++                    ]
++                ),
++                "keyboard + mouse",
++                "gesture(right=key(KEY_R), click=key(BTN_SIDE))",
++            )
++        )
++        context = Context(
++            preset,
++            {self.source_hash: self.source},
++            {self.source_hash: self.forward_uinput},
++            self.mapping_parser,
++        )
++        event_reader = EventReader(context, self.source, asyncio.Event())
++
++        async def handle(type_, code, value):
++            await event_reader.handle(
++                InputEvent(0, 0, type_, code, value, origin_hash=self.source_hash)
++            )
++            await asyncio.sleep(0.01)
++
++        await handle(EV_KEY, BTN_LEFT, 1)
++        for _ in range(6):
++            await handle(EV_REL, REL_X, 10)
++            await handle(EV_REL, REL_Y, -1)
++        await handle(EV_KEY, BTN_LEFT, 0)
++        await asyncio.sleep(0.1)
++
++        forwarded = [event.event_tuple for event in self.forward_uinput.write_history]
++        # every movement reached the cursor, the button did not
++        self.assertListEqual(forwarded, [(EV_REL, REL_X, 10), (EV_REL, REL_Y, -1)] * 6)
++
++        injected = [
++            event.event_tuple
++            for event in self.global_uinputs.get_uinput(
++                "keyboard + mouse"
++            ).write_history
++        ]
++        self.assertListEqual(injected, tap(KEY_R))
++
++
++if __name__ == "__main__":
++    unittest.main()
+-- 
+2.98.0
+
