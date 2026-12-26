@@ -182,9 +182,11 @@ fn es(c: char) -> Option<Vec<Stroke>> {
         ':' => (Shift, "KEY_DOT"),
         '-' => (None, "KEY_SLASH"),
         '_' => (Shift, "KEY_SLASH"),
-        // Dead keys typed on their own: dead key + space.
-        '´' => return Some(vec![ACUTE, SPACE]),
-        '¨' => return Some(vec![DIAERESIS, SPACE]),
+        // Dead keys typed on their own (Compose, as `xkbcli how-to-type`
+        // lists them): `´`/`¨` need the dead key twice, because dead key +
+        // space gives `'`/`"`; `` ` ``/`^` take dead key + space.
+        '´' => return Some(vec![ACUTE, ACUTE]),
+        '¨' => return Some(vec![DIAERESIS, DIAERESIS]),
         '`' => return Some(vec![GRAVE, SPACE]),
         '^' => return Some(vec![CIRCUMFLEX, SPACE]),
         'á' | 'é' | 'í' | 'ó' | 'ú' | 'Á' | 'É' | 'Í' | 'Ó' | 'Ú' => {

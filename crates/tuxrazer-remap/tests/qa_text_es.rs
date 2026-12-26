@@ -81,13 +81,12 @@ fn untypeable_characters_are_rejected() {
     assert_eq!(Layout::from_xkb("de"), None);
 }
 
-/// BUG: the standalone acute accent and diaeresis are typed as
+/// Was a bug: the standalone acute accent and diaeresis were typed as
 /// dead key + space, but in the Compose table (en_US/es_ES.UTF-8, also
 /// GTK's) `dead_acute space` gives `'` and `dead_diaeresis space` gives `"`.
 /// xkb lists `dead_acute dead_acute` → `´` and `dead_diaeresis
 /// dead_diaeresis` → `¨`.
 #[test]
-#[ignore = "BUG: layout.rs types '´'/'¨' as dead key + space, which composes to ' and \""]
 fn standalone_acute_and_diaeresis() {
     let acute = (Mod::None, "KEY_APOSTROPHE");
     let diaeresis = (Mod::Shift, "KEY_APOSTROPHE");
