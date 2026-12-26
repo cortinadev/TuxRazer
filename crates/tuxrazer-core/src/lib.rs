@@ -3,6 +3,7 @@
 //! and exported to the TypeScript UI.
 
 pub mod ipc;
+pub mod lighting;
 pub mod profiles;
 pub mod provider;
 pub mod remap;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Local profile persistence (one JSON file per profile) and profile diffing.
 
+use crate::lighting::{DeviceLightingPrefs, zones_covered_by_main};
 use crate::types::*;
 use crate::validate::{effect_kind, validate_change, validate_id, zone_caps};
 use serde_json::Value;
@@ -298,7 +299,8 @@ fn read_profile_file(path: &Path) -> TuxResult<Profile> {
     parse_profile(&s)
 }
 
-fn atomic_write(dir: &Path, path: &Path, data: &[u8]) -> TuxResult<()> {
+/// Writes `data` to `path` through a temporary file in `dir` and a rename.
+pub(crate) fn atomic_write(dir: &Path, path: &Path, data: &[u8]) -> TuxResult<()> {
     static COUNTER: AtomicU32 = AtomicU32::new(0);
     let file_name = path
         .file_name()
@@ -326,7 +328,7 @@ fn atomic_write(dir: &Path, path: &Path, data: &[u8]) -> TuxResult<()> {
     })();
     result.map_err(|e: std::io::Error| {
         let _ = fs::remove_file(&tmp);
-        io_err("Cannot write profile", e)
+        io_err(format!("Cannot write {file_name}"), e)
     })
 }
 
@@ -453,6 +455,89 @@ pub fn settings_from_state(caps: &Capabilities, state: &DeviceState) -> Vec<Sett
     out
 }
 
+fn is_lighting(c: &SettingChange) -> Option<LightingZone> {
+    match c {
+        SettingChange::Brightness { zone, .. } | SettingChange::Effect { zone, .. } => Some(*zone),
+        _ => None,
+    }
+}
+
+/// Settings of a profile captured from a device, with the zones covered by
+/// All LEDs (`main`) resolved through the device's lighting overrides.
+///
+/// After a `main` write the daemon keeps reporting a covered zone's previous
+/// effect, so its reported state cannot be trusted; `repainted` lists the
+/// covered zones written over by `main` since they were last written
+/// directly. A zone that follows All LEDs is captured with `main`'s values
+/// (where the zone supports them) once repainted, else as reported. A zone
+/// with its own configuration is captured with that configuration, falling
+/// back to what the daemon reports for it (its state before any `main` write).
+pub fn profile_settings(
+    caps: &Capabilities,
+    state: &DeviceState,
+    prefs: &DeviceLightingPrefs,
+    repainted: &[LightingZone],
+) -> Vec<SettingChange> {
+    let covered = zones_covered_by_main(caps);
+    let mut out = settings_from_state(caps, state);
+    if covered.is_empty() {
+        return out;
+    }
+    out.retain(|c| is_lighting(c).is_none_or(|z| !covered.contains(&z)));
+    let main = zone_state(state, LightingZone::Main);
+    for zone in covered {
+        let reported = zone_state(state, zone);
+        let (brightness, effect) = match prefs.zone(zone) {
+            Some(o) if !o.follow_main => (
+                o.brightness.or(reported.and_then(|z| z.brightness)),
+                o.effect.clone().or(reported.and_then(|z| z.effect.clone())),
+            ),
+            _ if repainted.contains(&zone) => (
+                main.and_then(|z| z.brightness),
+                main.and_then(|z| z.effect.clone()),
+            ),
+            _ => (
+                reported.and_then(|z| z.brightness),
+                reported.and_then(|z| z.effect.clone()),
+            ),
+        };
+        if let Some(value) = brightness {
+            out.push(SettingChange::Brightness { zone, value });
+        }
+        if let Some(effect) = effect {
+            out.push(SettingChange::Effect { zone, effect });
+        }
+    }
+    out.retain(|c| validate_change(caps, c).is_ok());
+    out
+}
+
+/// Like [`diff`], ordered for writing: changes to All LEDs (`main`) come
+/// before changes to the zones it covers, so per-zone settings land last.
+/// When any `main` lighting change is written, the covered zones' lighting
+/// changes are written too even if the daemon reports them as current: the
+/// `main` write repaints those zones without updating what the daemon reports.
+pub fn plan_apply(
+    caps: &Capabilities,
+    current: &DeviceState,
+    desired: &[SettingChange],
+) -> (Vec<SettingChange>, Vec<SettingChange>) {
+    let (mut write, mut same) = diff(caps, current, desired);
+    let covered = zones_covered_by_main(caps);
+    let is_covered = |c: &SettingChange| is_lighting(c).is_some_and(|z| covered.contains(&z));
+    if write
+        .iter()
+        .any(|c| is_lighting(c) == Some(LightingZone::Main))
+    {
+        let (forced, kept): (Vec<_>, Vec<_>) = same.into_iter().partition(|c| is_covered(c));
+        write.extend(forced);
+        same = kept;
+    }
+    // Stable: keeps the profile's order within each group.
+    write.sort_by_key(|c| is_covered(c));
+    (write, same)
+}
+
 /// Whether a profile may be applied to `device`: by serial, else by VID/PID.
 /// Profiles with neither target are generic.
 pub fn profile_targets(profile: &Profile, device: &Device) -> bool {
@@ -467,6 +552,7 @@ pub fn profile_targets(profile: &Profile, device: &Device) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lighting::ZoneOverride;
 
     const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
     const BLUE: Rgb = Rgb { r: 0, g: 0, b: 255 };
@@ -816,5 +902,164 @@ mod tests {
         assert!(!profile_targets(&p, &dev));
         p.device_id = None;
         assert!(profile_targets(&p, &dev));
+    }
+
+    /// `caps()` plus an All LEDs zone, like a mouse with a logo.
+    fn multi_zone() -> (Capabilities, DeviceState) {
+        let mut c = caps();
+        c.lighting.insert(
+            0,
+            LightingZoneCaps {
+                zone: LightingZone::Main,
+                effects: vec![EffectKind::Static, EffectKind::Spectrum, EffectKind::Wave],
+                brightness: true,
+            },
+        );
+        let mut st = state();
+        st.lighting.insert(
+            0,
+            ZoneState {
+                zone: LightingZone::Main,
+                brightness: Some(30.0),
+                effect: Some(Effect::Static { color: BLUE }),
+            },
+        );
+        (c, st)
+    }
+
+    fn lighting_of(settings: &[SettingChange], zone: LightingZone) -> Vec<SettingChange> {
+        settings
+            .iter()
+            .filter(|c| is_lighting(c) == Some(zone))
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn profile_settings_follow_main_by_default() {
+        let (c, st) = multi_zone();
+        let none = DeviceLightingPrefs::default();
+        // Not repainted by All LEDs yet: the reported logo is real.
+        let s = profile_settings(&c, &st, &none, &[]);
+        let reported = settings_from_state(&c, &st);
+        assert_eq!(s.len(), reported.len());
+        assert!(s.iter().all(|c| reported.contains(c)));
+        let s = profile_settings(&c, &st, &none, &[LightingZone::Logo]);
+        // The stale reported logo (red, 74.9) is replaced by All LEDs' values.
+        assert_eq!(
+            lighting_of(&s, LightingZone::Logo),
+            vec![
+                SettingChange::Brightness {
+                    zone: LightingZone::Logo,
+                    value: 30.0
+                },
+                SettingChange::Effect {
+                    zone: LightingZone::Logo,
+                    effect: Effect::Static { color: BLUE }
+                },
+            ]
+        );
+        assert_eq!(lighting_of(&s, LightingZone::Main).len(), 2);
+        assert!(s.contains(&SettingChange::PollRate { hz: 1000 }));
+
+        // An All LEDs effect the logo cannot show is left out for the logo.
+        let mut st = st;
+        st.lighting[0].effect = Some(Effect::Wave {
+            direction: WaveDirection::Left,
+        });
+        let s = profile_settings(&c, &st, &none, &[LightingZone::Logo]);
+        assert_eq!(
+            lighting_of(&s, LightingZone::Logo),
+            vec![SettingChange::Brightness {
+                zone: LightingZone::Logo,
+                value: 30.0
+            }]
+        );
+    }
+
+    #[test]
+    fn profile_settings_capture_custom_zones() {
+        let (c, st) = multi_zone();
+        let green = Effect::Static {
+            color: Rgb { r: 0, g: 255, b: 0 },
+        };
+        let mut prefs = DeviceLightingPrefs {
+            zones: vec![ZoneOverride {
+                zone: LightingZone::Logo,
+                follow_main: false,
+                effect: Some(green.clone()),
+                brightness: Some(60.0),
+            }],
+        };
+        let s = profile_settings(&c, &st, &prefs, &[LightingZone::Logo]);
+        assert_eq!(
+            lighting_of(&s, LightingZone::Logo),
+            vec![
+                SettingChange::Brightness {
+                    zone: LightingZone::Logo,
+                    value: 60.0
+                },
+                SettingChange::Effect {
+                    zone: LightingZone::Logo,
+                    effect: green
+                },
+            ]
+        );
+        // Nothing stored: what the daemon reports for the zone.
+        prefs.zones[0].effect = None;
+        prefs.zones[0].brightness = None;
+        let s = profile_settings(&c, &st, &prefs, &[LightingZone::Logo]);
+        assert_eq!(
+            lighting_of(&s, LightingZone::Logo),
+            lighting_of(&settings_from_state(&c, &st), LightingZone::Logo)
+        );
+        // Single-zone devices are captured as reported.
+        assert_eq!(
+            profile_settings(&caps(), &state(), &prefs, &[]),
+            settings_from_state(&caps(), &state())
+        );
+    }
+
+    #[test]
+    fn plan_apply_writes_main_before_covered_zones() {
+        let (c, st) = multi_zone();
+        let logo = SettingChange::Effect {
+            zone: LightingZone::Logo,
+            effect: Effect::Spectrum,
+        };
+        let main = SettingChange::Effect {
+            zone: LightingZone::Main,
+            effect: Effect::Spectrum,
+        };
+        let poll = SettingChange::PollRate { hz: 500 };
+        let (write, same) = plan_apply(&c, &st, &[logo.clone(), main.clone(), poll.clone()]);
+        assert_eq!(write, vec![main.clone(), poll.clone(), logo.clone()]);
+        assert!(same.is_empty());
+
+        // The logo already reports red, but a main write repaints it: still written, last.
+        let logo_red = SettingChange::Effect {
+            zone: LightingZone::Logo,
+            effect: Effect::Static { color: RED },
+        };
+        let logo_b = SettingChange::Brightness {
+            zone: LightingZone::Logo,
+            value: 75.0,
+        };
+        let (write, same) = plan_apply(&c, &st, &[logo_red.clone(), logo_b.clone(), main.clone()]);
+        assert_eq!(write, vec![main.clone(), logo_red.clone(), logo_b.clone()]);
+        assert!(same.is_empty());
+
+        // Without a main write, matching covered zones stay unchanged.
+        let main_same = SettingChange::Effect {
+            zone: LightingZone::Main,
+            effect: Effect::Static { color: BLUE },
+        };
+        let (write, same) = plan_apply(
+            &c,
+            &st,
+            &[logo_red.clone(), main_same.clone(), poll.clone()],
+        );
+        assert_eq!(write, vec![poll]);
+        assert_eq!(same, vec![logo_red, main_same]);
     }
 }

@@ -20,8 +20,12 @@
 //! | `delete_remap_profile` | `{ id: string }`                          | `null`                   |
 //! | `apply_remap_profile` | `{ id: string }`                           | `DeviceRemapState`       |
 //! | `stop_remap`        | `{ deviceId: string }`                       | `DeviceRemapState`       |
+//! | `lighting_prefs`    | `{ deviceId: string }`                       | `DeviceLightingPrefs`    |
+//! | `save_lighting_prefs` | `{ deviceId: string, prefs: DeviceLightingPrefs }` | `DeviceLightingPrefs` |
 //!
 //! Every command rejects with a serialized `TuxError`.
+//! The lighting preference commands only read or write
+//! `$XDG_CONFIG_HOME/tuxrazer/lighting.json`; they never touch a device.
 //! Events: `DEVICE_EVENT` carries `DeviceEvent`.
 //! Backend selection: env `TUXRAZER_PROVIDER` = `openrazer` (default) | `mock`.
 
