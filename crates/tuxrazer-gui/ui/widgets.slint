@@ -65,10 +65,12 @@ export component Button inherits Rectangle {
     in property <string> variant: "secondary";
     in property <bool> enabled: true;
     in property <bool> small;
+    // Accessible name when it differs from the text ("Edit Left button").
+    in property <string> label;
     callback clicked;
 
     height: small ? Theme.control-h-sm : Theme.control-h;
-    min-width: label.preferred-width + 28px;
+    min-width: txt.preferred-width + 28px;
     border-radius: Theme.radius;
     border-width: variant == "primary" ? 0px : 1px;
     border-color: variant == "ghost" ? (touch.has-hover && enabled ? Theme.border : transparent) : Theme.border-strong;
@@ -79,11 +81,11 @@ export component Button inherits Rectangle {
     opacity: enabled ? 1 : 0.6;
 
     accessible-role: button;
-    accessible-label: text;
+    accessible-label: label != "" ? label : text;
     accessible-enabled: enabled;
     accessible-action-default => { if enabled { clicked(); } }
 
-    label := Text {
+    txt := Text {
         text: root.text;
         font-size: Theme.text-md;
         font-weight: 600;

@@ -8,12 +8,14 @@ import { Pages, ProfilesPageView, ProfileRow, DiagPageView, DiagRow, ImagePrompt
 import { ProfilesPage } from "profiles.slint";
 import { DiagnosticsPage } from "diagnostics.slint";
 import { ImagePrompt } from "image_prompt.slint";
+import { ButtonsTab, RemapDialogs, RemapBridge, ButtonsView, InputRowView, CalloutRow, Leader, DockedLink } from "buttons.slint";
 import { DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, HeaderView, BodyView, DpiView, StageChip, PollView, PollOption, BatteryView, PowerView } from "types.slint";
 
 export { Pages, ProfilesPageView, ProfileRow, DiagPageView, DiagRow, ImagePromptView }
 export { TuxTray } from "tray.slint";
 import { LightingTab, LightingBridge, ZoneCard, LightingArtView, ArtColors } from "lighting.slint";
 export { LightingBridge, ZoneCard, LightingArtView, ArtColors }
+export { RemapBridge, ButtonsView, InputRowView, CalloutRow, Leader, DockedLink }
 export { Theme, DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, HeaderView, BodyView, DpiView, StageChip, PollView, PollOption, BatteryView, PowerView }
 
 component TopBar inherits Rectangle {
@@ -294,7 +296,7 @@ export component AppWindow inherits Window {
                                     }
                                 }
                                 if body.kind == "tabs" && body.current-tab == "lighting": LightingTab { wide: root.width - Theme.sidebar-w - 2 * Theme.space-8 >= 760px; }
-                                if body.kind == "tabs" && body.current-tab == "buttons": ComingSoon { what: "Buttons"; }
+                                if body.kind == "tabs" && body.current-tab == "buttons": ButtonsTab { }
                             }
                             // Disconnected: block input over the last known values.
                             if !header.connected: TouchArea { }
@@ -331,5 +333,11 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+    if RemapBridge.view.dialog != "": RemapDialogs {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
     }
 }
