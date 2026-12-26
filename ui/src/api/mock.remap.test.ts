@@ -30,6 +30,44 @@ describe("mock remapping", () => {
     expect((await api.deviceRemapState(MOCK_IDS.dock)).inputs).toEqual([]);
   });
 
+  it("offers the docked Cobra's DPI button and simulates driver mode", async () => {
+    const api = createMockApi();
+    const docked = await api.deviceRemapState(MOCK_IDS.dockedMouse);
+    const dpi = docked.inputs.filter((i) => i.requiresDriverMode);
+    expect(dpi.map((i) => [i.code, i.label, i.gestureCapable])).toEqual([
+      ["KEY_F23", "DPI button (click)", false],
+      ["KEY_F24", "DPI button (hold)", true],
+    ]);
+    expect(docked.driverMode).toBe(false);
+    expect((await api.deviceRemapState(MOCK_IDS.mouse)).driverMode).toBeNull();
+
+    const hold = await api.saveRemapProfile(
+      newRemapProfile(MOCK_IDS.dockedMouse, "Hold", [
+        { input: "KEY_F24", action: { kind: "keys", combo: ["KEY_B"] } },
+      ]),
+    );
+    const side = await api.saveRemapProfile(
+      newRemapProfile(MOCK_IDS.dockedMouse, "Side", [
+        { input: "BTN_SIDE", action: { kind: "keys", combo: ["KEY_BACK"] } },
+      ]),
+    );
+    expect((await api.applyRemapProfile(hold.id)).driverMode).toBe(true);
+    expect((await api.applyRemapProfile(side.id)).driverMode).toBe(false);
+    expect((await api.applyRemapProfile(hold.id)).driverMode).toBe(true);
+    expect((await api.stopRemap(MOCK_IDS.dockedMouse)).driverMode).toBe(false);
+    await api.applyRemapProfile(hold.id);
+    await api.deleteRemapProfile(hold.id);
+    expect((await api.deviceRemapState(MOCK_IDS.dockedMouse)).driverMode).toBe(false);
+
+    // The stale toggle only affects an applied profile; applying clears it.
+    api.controls.setPresetStale(true);
+    expect((await api.deviceRemapState(MOCK_IDS.dockedMouse)).presetStale).toBe(false);
+    await api.applyRemapProfile(side.id);
+    expect((await api.deviceRemapState(MOCK_IDS.dockedMouse)).presetStale).toBe(false);
+    api.controls.setPresetStale(true);
+    expect((await api.deviceRemapState(MOCK_IDS.dockedMouse)).presetStale).toBe(true);
+  });
+
   it("simulates the four input-remapper states", async () => {
     const api = createMockApi();
     expect(await api.remapStatus()).toMatchObject({ daemonRunning: true, gesturesSupported: true });

@@ -22,10 +22,34 @@ import {
 } from "./remap";
 
 const inputs: RemapInput[] = [
-  { code: "BTN_LEFT", kind: "mouseButton", label: "Left button", gestureCapable: false },
-  { code: "BTN_RIGHT", kind: "mouseButton", label: "Right button", gestureCapable: false },
-  { code: "BTN_SIDE", kind: "mouseButton", label: "Side button", gestureCapable: true },
-  { code: "BTN_EXTRA", kind: "mouseButton", label: "Forward button", gestureCapable: true },
+  {
+    code: "BTN_LEFT",
+    kind: "mouseButton",
+    label: "Left button",
+    gestureCapable: false,
+    requiresDriverMode: false,
+  },
+  {
+    code: "BTN_RIGHT",
+    kind: "mouseButton",
+    label: "Right button",
+    gestureCapable: false,
+    requiresDriverMode: false,
+  },
+  {
+    code: "BTN_SIDE",
+    kind: "mouseButton",
+    label: "Side button",
+    gestureCapable: true,
+    requiresDriverMode: false,
+  },
+  {
+    code: "BTN_EXTRA",
+    kind: "mouseButton",
+    label: "Forward button",
+    gestureCapable: true,
+    requiresDriverMode: false,
+  },
 ];
 const ready: RemapStatus = {
   installed: true,
@@ -112,7 +136,10 @@ describe("gesture availability", () => {
     expect(gestureUnavailableReason(side, { ...ready, daemonRunning: false })).toMatch(/running/);
     expect(gestureUnavailableReason(side, null)).toMatch(/running/);
     expect(
-      gestureUnavailableReason({ ...side, kind: "key", gestureCapable: false }, ready),
+      gestureUnavailableReason(
+        { ...side, kind: "key", gestureCapable: false, requiresDriverMode: false },
+        ready,
+      ),
     ).toMatch(/keyboard keys/);
   });
 });

@@ -175,10 +175,30 @@ export function gestureError(g: Gesture): string | null {
 }
 
 /** Why a gesture cannot be assigned to this input right now, or null. */
+/** Shown where a DPI-button input (`requiresDriverMode`) is set up. */
+export const DPI_TIMING_NOTE =
+  "This mouse reports its DPI button only when a short press is released, or about a second " +
+  "into a hold, so nothing can start the instant you press it. For a gesture that starts at " +
+  "once, use a side button or the wheel click.";
+export const DRIVER_MODE_NOTE =
+  "While a profile uses the DPI button, the mouse is switched to driver mode and stops cycling " +
+  "DPI by itself. If DPI click is left unassigned, TuxRazer cycles your DPI stages on a short " +
+  "press while it is running. Stop remapping returns the mouse to normal.";
+
+/** Whether the profile binds an input that needs driver mode. */
+export function usesDriverMode(
+  bindings: readonly { input: string }[],
+  inputs: readonly RemapInput[],
+): boolean {
+  return bindings.some((b) => inputs.find((i) => i.code === b.input)?.requiresDriverMode);
+}
+
 export function gestureUnavailableReason(
   input: RemapInput,
   status: RemapStatus | null,
 ): string | null {
+  if (!input.gestureCapable && input.requiresDriverMode)
+    return "A DPI click is only reported once the press is released, so it cannot be a gesture button. Use DPI hold.";
   if (!input.gestureCapable)
     return input.kind === "key"
       ? "Gestures need a mouse button: keyboard keys cannot be gesture buttons."

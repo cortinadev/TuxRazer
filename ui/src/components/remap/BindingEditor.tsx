@@ -7,6 +7,8 @@ import type { RemapAction } from "../../bindings/RemapAction";
 import type { RemapInput } from "../../bindings/RemapInput";
 import type { RemapStatus } from "../../bindings/RemapStatus";
 import {
+  DPI_TIMING_NOTE,
+  DRIVER_MODE_NOTE,
   actionError,
   defaultGesture,
   gestureUnavailableReason,
@@ -115,6 +117,12 @@ export function BindingEditor({ input, action, bindings, status, onSave, onClose
         <code>{input.code}</code> · Changes are kept as pending until you save and apply the
         profile.
       </p>
+      {input.requiresDriverMode && (
+        <div className="driver-mode-notes" role="note" aria-label="About the DPI button">
+          <p className="small">{DPI_TIMING_NOTE}</p>
+          <p className="small">{DRIVER_MODE_NOTE}</p>
+        </div>
+      )}
       <fieldset className="action-kinds">
         <legend>Action</legend>
         {options.map((o) => {

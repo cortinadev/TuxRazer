@@ -94,7 +94,13 @@ describe("Buttons section", () => {
         ...rs,
         inputs: [
           ...rs.inputs,
-          { code: "BTN_DPI", kind: "mouseButton", label: "DPI button", gestureCapable: true },
+          {
+            code: "BTN_DPI",
+            kind: "mouseButton",
+            label: "DPI button",
+            gestureCapable: true,
+            requiresDriverMode: false,
+          },
         ],
       };
     };

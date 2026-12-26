@@ -52,6 +52,11 @@ export interface MockControls {
   physicalLighting(id: string): ZoneState[];
   /** Simulates input-remapper's availability. */
   setRemapper(mode: RemapperMode): void;
+  /**
+   * Makes the applied remap profiles stale (true), as when a driver update
+   * changes a device's evdev nodes; applying again clears it.
+   */
+  setPresetStale(stale: boolean): void;
   /** Makes the next `apply_setting` reject with this error kind. */
   failNextWrite(kind: ErrorKind | null): void;
   /** Current simulation flags, for the dev toolbar. */
@@ -66,6 +71,7 @@ export interface MockFlags {
   disconnected: readonly string[];
   failNext: ErrorKind | null;
   remapper: RemapperMode;
+  presetStale: boolean;
 }
 
 /** input-remapper states the mock can simulate. */
@@ -290,14 +296,41 @@ function seedProfiles(now: string): Profile[] {
   ];
 }
 
+const button = (code: string, label: string, gestureCapable: boolean): RemapInput => ({
+  code,
+  kind: "mouseButton",
+  label,
+  gestureCapable,
+  requiresDriverMode: false,
+});
+
 const MOUSE_INPUTS: RemapInput[] = [
-  { code: "BTN_LEFT", kind: "mouseButton", label: "Left button", gestureCapable: false },
-  { code: "BTN_RIGHT", kind: "mouseButton", label: "Right button", gestureCapable: false },
-  { code: "BTN_MIDDLE", kind: "mouseButton", label: "Wheel click", gestureCapable: true },
-  { code: "BTN_SIDE", kind: "mouseButton", label: "Side button (back)", gestureCapable: true },
-  { code: "BTN_EXTRA", kind: "mouseButton", label: "Side button (forward)", gestureCapable: true },
-  // The Cobra's DPI button is handled in firmware and never reaches evdev, so
-  // it is not offered (devices whose DPI button reports a key would list it).
+  button("BTN_LEFT", "Left button", false),
+  button("BTN_RIGHT", "Right button", false),
+  button("BTN_MIDDLE", "Wheel click", true),
+  button("BTN_SIDE", "Side button (back)", true),
+  button("BTN_EXTRA", "Side button (forward)", true),
+];
+
+/**
+ * The Cobra's DPI button, which reaches evdev only in driver mode through
+ * TuxRazer's patched OpenRazer driver (offered on the docked Cobra here).
+ */
+const DPI_INPUTS: RemapInput[] = [
+  {
+    code: "KEY_F23",
+    kind: "key",
+    label: "DPI button (click)",
+    gestureCapable: false,
+    requiresDriverMode: true,
+  },
+  {
+    code: "KEY_F24",
+    kind: "key",
+    label: "DPI button (hold)",
+    gestureCapable: true,
+    requiresDriverMode: true,
+  },
 ];
 
 /** A TKL ANSI layout: what the Huntsman V2 TKL's keyboard interface reports. */
@@ -362,9 +395,10 @@ function seedRemapInputs(): Record<string, RemapInput[]> {
       kind: "key",
       label: keyLabel(code),
       gestureCapable: false,
+      requiresDriverMode: false,
     })),
     [MOCK_IDS.mouse]: clone(MOUSE_INPUTS),
-    [MOCK_IDS.dockedMouse]: clone(MOUSE_INPUTS),
+    [MOCK_IDS.dockedMouse]: clone([...MOUSE_INPUTS, ...DPI_INPUTS]),
     // The dock's evdev nodes carry the docked mouse's buttons. While a mouse
     // is docked they belong to the mouse (see `remapInputsOf`).
     [MOCK_IDS.dock]: clone(MOUSE_INPUTS),
@@ -556,6 +590,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     disconnected: [],
     failNext: null,
     remapper: "ready",
+    presetStale: false,
   };
   const remapInputs = seedRemapInputs();
   const remapProfiles = new Map(
@@ -567,6 +602,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
    */
   const injections = new Map<string, { profileId: string | null; state: string }>();
   const injectionKey = (deviceId: string) => REMAP_GROUPS[deviceId] ?? deviceId;
+  /** Devices TuxRazer switched to driver mode (their DPI button is remapped). */
+  const driverMode = new Set<string>();
+  const hasDpiInputs = (deviceId: string) =>
+    (remapInputs[deviceId] ?? []).some((i) => i.requiresDriverMode);
+  const needsDriverMode = (profile: RemapProfile) =>
+    profile.bindings.some(
+      (b) => remapInputs[profile.deviceId]?.find((i) => i.code === b.input)?.requiresDriverMode,
+    );
   /** Connected devices docked on `deviceId`. */
   const dockedChildren = (deviceId: string) =>
     devices.filter(
@@ -684,6 +727,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       inputs: remapInputsOf(deviceId),
       activeProfileId: running ? own : null,
       injectionState: running ? (inj?.state ?? "STOPPED") : null,
+      driverMode: hasDpiInputs(deviceId) ? driverMode.has(deviceId) : null,
+      presetStale: running && own !== null && flags.presetStale,
+      dpiCycleNote: null,
     };
   };
   const checkRemapProfile = (profile: RemapProfile) => {
@@ -763,6 +809,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       flags.remapper = mode;
       // A stopped/removed daemon drops every injection.
       if (mode === "notInstalled" || mode === "daemonStopped") injections.clear();
+    },
+    setPresetStale(stale) {
+      flags.presetStale = stale;
     },
   };
 
@@ -888,8 +937,12 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       }),
     deleteRemapProfile: (id) =>
       run(() => {
-        if (!remapProfiles.delete(id))
+        const deleted = remapProfiles.get(id);
+        if (!deleted || !remapProfiles.delete(id))
           throw new TuxApiError("notFound", "Remap profile not found.");
+        // Deleting the applied profile returns its mouse to normal mode.
+        if ([...injections.values()].some((inj) => inj.profileId === id))
+          driverMode.delete(deleted.deviceId);
         // Deleting the applied profile stops it.
         for (const [key, inj] of injections)
           if (inj.profileId === id) injections.set(key, { profileId: null, state: "STOPPED" });
@@ -918,6 +971,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
             "Remove the gesture bindings or install a build with gesture support.",
           );
         injections.set(injectionKey(profile.deviceId), { profileId: id, state: "RUNNING" });
+        if (needsDriverMode(profile)) driverMode.add(profile.deviceId);
+        else driverMode.delete(profile.deviceId);
+        flags.presetStale = false;
         return remapDeviceState(profile.deviceId);
       }),
     stopRemap: (deviceId) =>
@@ -925,6 +981,7 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         connectedDevice(deviceId);
         requireRemapper();
         injections.set(injectionKey(deviceId), { profileId: null, state: "STOPPED" });
+        driverMode.delete(deviceId);
         return remapDeviceState(deviceId);
       }),
     onDeviceEvent(handler) {

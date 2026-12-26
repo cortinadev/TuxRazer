@@ -7,6 +7,7 @@ import type { RemapAction } from "../../bindings/RemapAction";
 import type { RemapInput } from "../../bindings/RemapInput";
 import type { RemapProfile } from "../../bindings/RemapProfile";
 import type { RemapStatus } from "../../bindings/RemapStatus";
+import { isMouseDiagramInput } from "../../lib/mouseLayout";
 import {
   LEFT,
   injectionLabel,
@@ -275,7 +276,16 @@ export function ButtonsSection({
     else setEditing(input);
   };
 
-  const List = inputs.every((i) => i.kind === "mouseButton") ? MouseInputList : KeyInputList;
+  const List = inputs.every(isMouseDiagramInput) ? MouseInputList : KeyInputList;
+  const hasDpiInputs = inputs.some((i) => i.requiresDriverMode);
+
+  const reapply = () =>
+    run(async () => {
+      if (!remap.activeProfileId) return;
+      const rs = await api.applyRemapProfile(remap.activeProfileId);
+      setRemap(rs);
+      setMessage(`“${active?.name ?? "The profile"}” is applied again.`);
+    });
 
   return (
     <section className="card buttons-section" aria-labelledby={headingId}>
@@ -298,6 +308,38 @@ export function ButtonsSection({
       </p>
       <div className="card-body">
         <RemapStatusBanner status={status} group={remap.group} onRecheck={() => void recheck()} />
+        {remap.presetStale && remap.activeProfileId && (
+          <div className="banner remap-stale" role="status">
+            <p className="banner-text">
+              <strong>The applied profile is out of date.</strong> This device changed since
+              {active ? ` “${active.name}”` : " the profile"} was applied (for example after a
+              driver update), so some bindings may no longer work. Apply it again to update it.
+            </p>
+            <div className="banner-actions">
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={busy || !running}
+                onClick={() => void reapply()}
+              >
+                Re-apply
+              </button>
+            </div>
+          </div>
+        )}
+        {hasDpiInputs && remap.driverMode !== null && (
+          <p className="muted small driver-mode-state" role="status">
+            <span className={`status-dot${remap.driverMode ? " is-on" : ""}`} aria-hidden="true" />
+            {remap.driverMode
+              ? "DPI button: driver mode (TuxRazer handles it while remapping)"
+              : "DPI button: normal mode (the mouse cycles DPI itself)"}
+          </p>
+        )}
+        {remap.dpiCycleNote && (
+          <p className="muted small dpi-cycle-note" role="note">
+            {remap.dpiCycleNote}
+          </p>
+        )}
         <ProfileBar
           profiles={profiles}
           selectedId={selectedId}

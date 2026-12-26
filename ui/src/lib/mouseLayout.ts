@@ -38,12 +38,21 @@ const BY_CODE: Record<string, Anchor> = {
 };
 
 /** Where an input sits on the outline, or null when it has no known spot. */
-export function anchorFor(code: string): Anchor | null {
-  const known = BY_CODE[code];
+export function anchorFor(
+  input: Pick<RemapInput, "code" | "label" | "requiresDriverMode">,
+): Anchor | null {
+  const known = BY_CODE[input.code];
   if (known) return known;
-  // A DPI button (click or hold) exposed as its own input.
-  if (/dpi/i.test(code)) return MOUSE_SPOTS.dpi;
+  // A DPI button (click or hold) exposed as its own input: the Cobra's
+  // driver-mode keys (KEY_F23/KEY_F24), or anything named after DPI.
+  if (input.requiresDriverMode || /dpi/i.test(input.code) || /\bdpi\b/i.test(input.label))
+    return MOUSE_SPOTS.dpi;
   return null;
+}
+
+/** Inputs drawn around the mouse outline: mouse buttons and the DPI button. */
+export function isMouseDiagramInput(input: RemapInput): boolean {
+  return input.kind === "mouseButton" || anchorFor(input) === MOUSE_SPOTS.dpi;
 }
 
 export interface Callout {
@@ -68,7 +77,7 @@ export interface CalloutLayout {
  * ordered top to bottom by the anchor; the rest fill the shorter column.
  */
 export function layoutCallouts(inputs: readonly RemapInput[], minRows = 3): CalloutLayout {
-  const placed = inputs.map((input) => ({ input, anchor: anchorFor(input.code) }));
+  const placed = inputs.map((input) => ({ input, anchor: anchorFor(input) }));
   const columns: Record<Side, { input: RemapInput; anchor: Anchor | null }[]> = {
     left: [],
     right: [],

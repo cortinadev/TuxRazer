@@ -163,6 +163,7 @@ describe("Hyprland bind suggestions on the Spanish layout", () => {
           kind: "mouseButton",
           label: "Side button (back)",
           gestureCapable: true,
+          requiresDriverMode: false,
         },
       ],
     ).map((s) => s.line);
