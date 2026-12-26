@@ -2,7 +2,7 @@
 import { CONNECTION_LABELS, displayName } from "../lib/connection";
 import { KIND_LABELS, formatVidPid } from "../lib/format";
 import { hasAnyFeature, usableZones, zonesCoveredByMain } from "../lib/capabilities";
-import { Fragment } from "react";
+import { Fragment, useId } from "react";
 import type { Device } from "../bindings/Device";
 import type { DeviceEntry } from "../store/appStore";
 import { useAppState, useStore } from "../store/context";
@@ -89,7 +89,14 @@ export function DeviceDetail({ entry }: { entry: DeviceEntry }) {
             />
           ))}
         </div>
-        {connected && <ButtonsSection key={device.id} device={device} />}
+        {connected &&
+          (children.length > 0 ? (
+            // A dock and the mouse on it share one input-remapper group; the
+            // backend exposes the buttons only on the mouse.
+            <DockedButtonsNote docked={children.map((c) => c.device)} onSelect={store.select} />
+          ) : (
+            <ButtonsSection key={device.id} device={device} />
+          ))}
       </>
     );
   }
@@ -153,6 +160,44 @@ export function DeviceDetail({ entry }: { entry: DeviceEntry }) {
         )}
       </div>
     </article>
+  );
+}
+
+/** Stands in for the Buttons section on a dock while a mouse is docked on it. */
+function DockedButtonsNote({
+  docked,
+  onSelect,
+}: {
+  docked: readonly Device[];
+  onSelect: (id: string) => void;
+}) {
+  const headingId = useId();
+  return (
+    <section className="card buttons-section" aria-labelledby={headingId}>
+      <header className="card-header">
+        <h2 id={headingId} className="h3">
+          Buttons
+        </h2>
+      </header>
+      <div className="card-body">
+        <p>
+          Buttons are remapped on{" "}
+          {docked.map((d, i) => (
+            <Fragment key={d.id}>
+              {i > 0 && listSeparator(i, docked.length)}
+              <button type="button" className="link-button" onClick={() => onSelect(d.id)}>
+                {displayName(d.name)}
+              </button>
+            </Fragment>
+          ))}
+          .
+        </p>
+        <p className="muted small">
+          The dock passes the mouse&apos;s buttons through, so they are set up on the mouse&apos;s
+          page.
+        </p>
+      </div>
+    </section>
   );
 }
 

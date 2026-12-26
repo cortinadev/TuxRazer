@@ -32,7 +32,7 @@ async function createProfile(user: ReturnType<typeof userEvent.setup>, name: str
 }
 
 describe("Buttons section", () => {
-  it("appears for the mouse and the keyboard, not for the dock", async () => {
+  it("appears for the mouse and the keyboard", async () => {
     const { unmount } = await renderDevice(MOCK_IDS.mouse);
     expect(screen.getByRole("list", { name: "Buttons" })).toBeInTheDocument();
     unmount();
@@ -45,14 +45,25 @@ describe("Buttons section", () => {
 
   it("is absent for devices without remappable inputs", async () => {
     const api = createMockApi();
+    const base = api.deviceRemapState.bind(api);
+    api.deviceRemapState = async (id) => ({ ...(await base(id)), inputs: [] });
     const store = new AppStore(api);
     await store.load();
-    renderWithStore(<Selected id={MOCK_IDS.dock} />, store);
-    await screen.findByRole("region", { name: "Lighting" });
+    renderWithStore(<Selected id={MOCK_IDS.mouse} />, store);
+    await screen.findByRole("region", { name: "Polling rate" });
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(screen.queryByRole("region", { name: "Buttons" })).toBeNull();
+  });
+
+  it("points the dock at the docked mouse, and remaps the dock once it is lifted", async () => {
+    const { api, section } = await renderDevice(MOCK_IDS.dock);
+    expect(section).toHaveTextContent("Buttons are remapped on Cobra HyperSpeed");
+    expect(within(section).queryByRole("list", { name: "Buttons" })).toBeNull();
+    act(() => api.controls.liftFromDock(true));
+    expect(await screen.findByText(/No remap profiles for this device yet/)).toBeVisible();
+    expect(screen.queryByText(/Buttons are remapped on/)).toBeNull();
   });
 
   it("shows each mouse button with its saved binding", async () => {

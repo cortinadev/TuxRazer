@@ -98,13 +98,18 @@ describe("the dock and the docked mouse share one input-remapper group", () => {
     return api;
   }
 
-  it.fails("does not present the mouse's running remap as the dock's own", async () => {
+  it("does not present the mouse's running remap as the dock's own", async () => {
     // Real hardware: remap_probe lists BTN_LEFT..BTN_EXTRA for the Mouse
-    // Dock Pro too (same evdev nodes), so the dock page gets a Buttons
-    // section that says "Active" and offers Stop for the mouse's profile.
-    await renderDevice(MOCK_IDS.dock, sharedGroupApi());
+    // Dock Pro too (same evdev nodes). Decision: while a mouse is docked, the
+    // dock has no remap controls of its own and points at the mouse instead,
+    // even if a backend still reports the shared group's inputs and state.
+    const { store, user } = await renderDevice(MOCK_IDS.dock, sharedGroupApi());
     const section = await screen.findByRole("region", { name: "Buttons" }, { timeout: 500 });
-    expect(within(section).getByRole("button", { name: "Stop remapping" })).toBeDisabled();
+    expect(within(section).queryByRole("button", { name: "Stop remapping" })).toBeNull();
+    expect(within(section).queryByText("Active")).toBeNull();
+    expect(section).toHaveTextContent("Buttons are remapped on Cobra HyperSpeed");
+    await user.click(within(section).getByRole("button", { name: /Cobra HyperSpeed/ }));
+    expect(store.getState().selectedId).toBe(MOCK_IDS.dockedMouse);
   });
 });
 
