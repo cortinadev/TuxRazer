@@ -1,3 +1,0 @@
-[env]
-# ts-rs writes TypeScript bindings for the contract here (`cargo test -p tuxrazer-core`).
-TS_RS_EXPORT_DIR = { value = "ui/src/bindings", relative = true }

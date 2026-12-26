@@ -52,9 +52,8 @@ PROJECTS THAT INFORMED THE DESIGN (reference only, no code copied)
   copying, so nothing is taken from it.
 
 LINKED DEPENDENCIES
-Built with Tauri 2 (Apache-2.0 OR MIT), zbus (MIT) and the Rust and npm
-crates/packages listed in Cargo.lock and ui/pnpm-lock.yaml, under their
-own licences (checked in CI with cargo-deny).
+Built with Slint (see above), zbus (MIT) and the Rust crates listed in
+Cargo.lock, under their own licences (checked in CI with cargo-deny).
 
 The OpenRazer logo (CC-BY-SA-4.0) is not used.
 

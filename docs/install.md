@@ -6,19 +6,17 @@ TuxRazer is pre-release. There are no published packages yet; build from source 
 
 Toolchain for all distros:
 
-- Rust 1.92 or newer (the Tauri 2.13 MSRV; the workspace itself declares `rust-version = "1.89"`, the zbus 6 floor). Use `rustup` or the distro package.
-- Node.js (current LTS) and pnpm (`ui/package.json` pins `packageManager`).
-- `tauri-cli` v2: `cargo install tauri-cli --version '^2' --locked` (or the `cargo-tauri` package on Arch).
+- Rust 1.95 or newer (the Slint 1.19 MSRV, declared by `crates/tuxrazer-gui`). Use `rustup` or the distro package.
 
 System libraries:
 
 | Distro | Command |
 |---|---|
-| Arch / CachyOS | `sudo pacman -S --needed base-devel curl wget file openssl webkit2gtk-4.1 libappindicator-gtk3 librsvg xdotool rust nodejs pnpm` |
-| Debian / Ubuntu (22.04+/12+) | `sudo apt install build-essential curl wget file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev` |
-| Fedora | `sudo dnf install webkit2gtk4.1-devel openssl-devel curl wget file libappindicator-gtk3-devel librsvg2-devel libxdo-devel && sudo dnf group install "Development Tools"` |
+| Arch / CachyOS | `sudo pacman -S --needed base-devel rust fontconfig freetype2 libxkbcommon wayland libglvnd` |
+| Debian / Ubuntu (22.04+/12+) | `sudo apt install build-essential pkg-config libfontconfig1-dev libxkbcommon-dev libwayland-dev` |
+| Fedora | `sudo dnf install fontconfig-devel libxkbcommon-devel wayland-devel && sudo dnf group install "Development Tools"` |
 
-The Debian/Ubuntu list is the one CI uses. The Arch and Fedora lists follow the standard Tauri prerequisites (`docs/research.md` section 2.8); Arch is also built in CI in an `archlinux` container. Fedora is not covered by CI.
+The Debian/Ubuntu and Arch lists are the ones CI uses (Arch in an `archlinux` container). Fedora is not covered by CI.
 
 ## 2. Install OpenRazer
 
@@ -74,20 +72,17 @@ Install input-remapper and enable its service; gestures need the patched package
 ```sh
 git clone https://github.com/cortinadev/TuxRazer.git
 cd TuxRazer
-pnpm -C ui install
-cargo tauri dev                          # development, hot reload on port 1420
-TUXRAZER_PROVIDER=mock cargo tauri dev   # same, with fake devices (no OpenRazer needed)
-cargo tauri build                        # release build and bundles in target/release/bundle/
+cargo run -p tuxrazer-gui                          # development build
+TUXRAZER_PROVIDER=mock cargo run -p tuxrazer-gui   # same, with fake devices (no OpenRazer needed)
+cargo build --release -p tuxrazer-gui              # release binary: target/release/tuxrazer
 ```
 
 `TUXRAZER_PROVIDER` accepts `openrazer` (default) or `mock`, case-insensitive; anything else falls back to `openrazer` with a warning. Log verbosity follows `RUST_LOG` (default `info`).
 
-`tauri.conf.json` lists `deb`, `rpm` and `appimage` bundle targets. Build one with `cargo tauri build --bundles deb`.
-
 ## 6. Other ways to get it
 
-- **Arch PKGBUILD:** `packaging/arch/PKGBUILD` builds from the git tag `v0.1.0-rc.1`. It depends on `webkit2gtk-4.1`, `gtk3`, `libappindicator-gtk3` and lists `openrazer-daemon` as optional. Build it with `cd packaging/arch && makepkg -si`. That tag predates docked devices and remapping.
-- **CI artifacts:** the `bundle` job of the CI workflow uploads `tuxrazer-linux-bundles` (a `.deb` and an `.AppImage`) on every PR and push to `main`. Download them from the workflow run in GitHub Actions. They are unsigned development builds.
+- **Arch PKGBUILD:** `packaging/arch/PKGBUILD` builds from the git tag `v0.1.0-rc.1`. It depends on the libraries Slint needs (`fontconfig`, `freetype2`, `libxkbcommon`, `wayland`, `libglvnd`, the X11 client libraries) and lists `openrazer-daemon` as optional. Build it with `cd packaging/arch && makepkg -si`. That tag predates docked devices, remapping and the native UI, so the PKGBUILD needs a newer tag before it builds.
+- **CI artifacts:** the `arch-package` job of the CI workflow builds the PKGBUILD from the tested commit and uploads `tuxrazer-arch-package` on every PR and push to `main`. Download it from the workflow run in GitHub Actions. It is an unsigned development build. There are no `.deb` or AppImage builds; see the [roadmap](roadmap.md).
 
 ## 7. Tray note
 

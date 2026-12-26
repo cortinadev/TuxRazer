@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `tuxrazer-gui`: the native TuxRazer window.
+//! `tuxrazer`: the native TuxRazer window.
 //!
 //! Backend: winit, rendering with FemtoVG (OpenGL) and falling back to
 //! Slint's software renderer if no GL context can be created. Override with
 //! the `SLINT_BACKEND` environment variable, e.g. `SLINT_BACKEND=winit-software`
 //! to force the software renderer. `TUXRAZER_PROVIDER=mock` selects the
-//! simulated devices, as in the Tauri app.
+//! simulated devices.
 //!
 //! One instance per session: a second launch asks the first, over the
 //! session bus, to show its window and exits. With a tray (StatusNotifier

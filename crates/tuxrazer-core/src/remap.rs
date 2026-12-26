@@ -8,7 +8,6 @@
 
 use crate::types::DeviceId;
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 pub const REMAP_SCHEMA_VERSION: u32 = 1;
 /// Default net displacement (relative-axis counts) that triggers a gesture,
@@ -18,9 +17,8 @@ pub const DEFAULT_GESTURE_THRESHOLD: u32 = 50;
 /// An evdev code name, e.g. `"BTN_SIDE"` or `"KEY_CAPSLOCK"`.
 pub type EvCode = String;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum InputKind {
     MouseButton,
     Key,
@@ -28,9 +26,8 @@ pub enum InputKind {
 
 /// A remappable input the device really reports (from its evdev
 /// capabilities, read unprivileged from sysfs).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct RemapInput {
     pub code: EvCode,
     pub kind: InputKind,
@@ -49,13 +46,12 @@ pub struct RemapInput {
 /// Keys pressed together, in order; one element = a single key/button.
 pub type KeyCombo = Vec<EvCode>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[ts(export)]
 pub enum MacroStep {
     Keys {
         combo: KeyCombo,
@@ -70,13 +66,12 @@ pub enum MacroStep {
 }
 
 /// What a gesture direction or the gesture click does.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[ts(export)]
 pub enum GestureAction {
     /// Re-emit the gesture button itself (default for `click`).
     Original,
@@ -90,9 +85,8 @@ pub enum GestureAction {
 /// displacement reaches `threshold` fires its direction once (dominant axis,
 /// ties horizontal); release without a swipe runs `click`; the cursor keeps
 /// moving; pressing another button cancels.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct Gesture {
     pub threshold: u32,
     pub up: GestureAction,
@@ -102,13 +96,12 @@ pub struct Gesture {
     pub click: GestureAction,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[ts(export)]
 pub enum RemapAction {
     /// Another key/button or a key combination.
     Keys {
@@ -123,18 +116,16 @@ pub enum RemapAction {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct Binding {
     pub input: EvCode,
     pub action: RemapAction,
 }
 
 /// Persisted as JSON in `$XDG_CONFIG_HOME/tuxrazer/remaps/<id>.json`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct RemapProfile {
     pub schema_version: u32,
     pub id: String,
@@ -146,9 +137,8 @@ pub struct RemapProfile {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct RemapStatus {
     /// input-remapper found on the system.
     pub installed: bool,
@@ -162,9 +152,8 @@ pub struct RemapStatus {
 }
 
 /// Remap state of one device.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DeviceRemapState {
     pub device_id: DeviceId,
     /// The input-remapper device group TuxRazer matched, if any.
