@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The device page's Lighting tab (DeviceDetail.tsx, LightingCard.tsx,
+// ProductImage.tsx LightingArt). Filled from src/lighting_view.rs.
+
+import { Theme } from "tokens.slint";
+import { Muted, Switch, Slider, Chip, Card } from "widgets.slint";
+import { Select, ColorField } from "pickers.slint";
+import { ArtColors, DeviceLineArt } from "art.slint";
+
+export { ArtColors }
+
+export struct ZoneCard {
+    zone: string,
+    title: string,
+    hint: string,
+    // "primary" (All LEDs), "override" (a covered zone) or ""
+    tone: string,
+    follow: bool,
+    following: bool,
+    follow-desc: string,
+    switching: bool,
+    zone-error: string,
+    outdated: bool,
+    has-effects: bool,
+    effect-options: [string],
+    effect-index: int,
+    colors: int,
+    color1: color,
+    hex1: string,
+    h1: float,
+    s1: float,
+    v1: float,
+    color2: color,
+    hex2: string,
+    h2: float,
+    s2: float,
+    v2: float,
+    wave: bool,
+    wave-left: bool,
+    speed: bool,
+    speed-min: int,
+    speed-max: int,
+    speed-value: int,
+    brightness: bool,
+    brightness-value: float,
+    brightness-unreadable: bool,
+    dirty: bool,
+    status: string,
+    error-title: string,
+    error-message: string,
+}
+
+export struct LightingArtView {
+    // Icon name of the device class; "" without line-art.
+    kind: string,
+    colors: ArtColors,
+    // "photo" (tinted or plain), "art" or "" (none)
+    mode: string,
+    // Photo crop (calibration view) in image px; width 0 = whole image.
+    clip-x: int,
+    clip-y: int,
+    clip-w: int,
+    clip-h: int,
+}
+
+export global LightingBridge {
+    in property <LightingArtView> art;
+    in property <image> photo;
+    in property <[ZoneCard]> cards;
+    in property <[ZoneCard]> overrides;
+    in property <string> overrides-note;
+    in property <string> keyboard-keys;
+    in property <string> keypad-keys;
+    in property <[color]> swatches;
+    in property <[string]> swatch-names;
+    callback effect(string, int);
+    callback effect-label(string, string);
+    callback color-hex(string, int, string);
+    callback color-hsv(string, int, float, float, float);
+    callback color-swatch(string, int, int);
+    callback wave(string, bool);
+    callback speed(string, int);
+    callback brightness(string, float);
+    callback follow(string, bool);
+    callback apply(string);
+    callback revert(string);
+}
+
+component ZoneCardView inherits Card {
+    in property <ZoneCard> zc;
+    title: zc.title;
+    editable: !zc.following;
+    dirty: zc.dirty;
+    status: zc.status;
+    error-title: zc.error-title;
+    error-message: zc.error-message;
+    background: zc.tone == "primary" ? @linear-gradient(0deg, Theme.accent-softer, Theme.accent-softer) : Theme.surface;
+    border-color: zc.tone == "primary" ? Theme.accent-line : Theme.border;
+    accessible-description: zc.hint;
+    apply => { LightingBridge.apply(zc.zone); }
+    revert => { LightingBridge.revert(zc.zone); }
+
+    if zc.hint != "": Text { text: zc.hint; font-size: Theme.text-sm; color: Theme.text-muted; wrap: word-wrap; }
+    if zc.follow: Switch {
+        text: "Same as All LEDs";
+        checked: zc.following;
+        toggled(on) => { if !zc.switching && zc.status != "applying" { LightingBridge.follow(zc.zone, on); } }
+    }
+    if zc.follow: Muted { text: zc.follow-desc; font-size: Theme.text-sm; }
+    if zc.zone-error != "": Rectangle {
+        background: Theme.fail-soft;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.fail-line;
+        accessible-role: AccessibleRole.text;
+        accessible-label: zc.zone-error;
+        accessible-live-region: assertive;
+        HorizontalLayout {
+            padding: Theme.space-3;
+            Text { text: zc.zone-error; wrap: word-wrap; font-size: Theme.text-sm; color: Theme.fail; }
+        }
+    }
+    if zc.outdated: Muted { text: "Updated by All LEDs. The reported effect may be outdated."; font-size: Theme.text-sm; }
+
+    if !zc.following && zc.has-effects: VerticalLayout {
+        spacing: Theme.space-2;
+        Text { text: "Effect"; font-size: Theme.text-md; font-weight: 600; color: Theme.text; }
+        HorizontalLayout {
+            alignment: start;
+            Select {
+                width: 260px;
+                options: zc.effect-options;
+                index: zc.effect-index;
+                label: "Effect";
+                placeholder: "Unknown (not reported by the device)";
+                changed(i) => { LightingBridge.effect(zc.zone, i); }
+                changed-label(l) => { LightingBridge.effect-label(zc.zone, l); }
+            }
+        }
+    }
+    if !zc.following && zc.colors > 0: ColorField {
+        label: zc.colors > 1 ? "Color 1" : "Color";
+        value: zc.color1;
+        hex: zc.hex1;
+        hue: zc.h1;
+        sat: zc.s1;
+        val: zc.v1;
+        swatches: LightingBridge.swatches;
+        swatch-names: LightingBridge.swatch-names;
+        set-hex(t) => { LightingBridge.color-hex(zc.zone, 0, t); }
+        set-hsv(h, s, v) => { LightingBridge.color-hsv(zc.zone, 0, h, s, v); }
+        pick(i) => { LightingBridge.color-swatch(zc.zone, 0, i); }
+    }
+    if !zc.following && zc.colors > 1: ColorField {
+        label: "Color 2";
+        value: zc.color2;
+        hex: zc.hex2;
+        hue: zc.h2;
+        sat: zc.s2;
+        val: zc.v2;
+        swatches: LightingBridge.swatches;
+        swatch-names: LightingBridge.swatch-names;
+        set-hex(t) => { LightingBridge.color-hex(zc.zone, 1, t); }
+        set-hsv(h, s, v) => { LightingBridge.color-hsv(zc.zone, 1, h, s, v); }
+        pick(i) => { LightingBridge.color-swatch(zc.zone, 1, i); }
+    }
+    if !zc.following && zc.wave: VerticalLayout {
+        spacing: Theme.space-2;
+        accessible-role: radio-group;
+        accessible-label: "Wave direction";
+        Text { text: "Wave direction"; font-size: Theme.text-md; font-weight: 600; color: Theme.text; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-2;
+            Chip { text: "Left"; selected: zc.wave-left; clicked => { LightingBridge.wave(zc.zone, true); } }
+            Chip { text: "Right"; selected: !zc.wave-left; clicked => { LightingBridge.wave(zc.zone, false); } }
+        }
+    }
+    if !zc.following && zc.speed: VerticalLayout {
+        spacing: Theme.space-2;
+        accessible-role: radio-group;
+        accessible-label: "Speed";
+        Text { text: "Speed"; font-size: Theme.text-md; font-weight: 600; color: Theme.text; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-2;
+            for i in zc.speed-max - zc.speed-min + 1: Chip {
+                property <int> v: zc.speed-min + i;
+                text: v == zc.speed-min ? v + " (fast)" : v == zc.speed-max ? v + " (slow)" : v;
+                selected: v == zc.speed-value;
+                clicked => { LightingBridge.speed(zc.zone, v); }
+            }
+        }
+    }
+    if !zc.following && zc.brightness: VerticalLayout {
+        spacing: Theme.space-2;
+        HorizontalLayout {
+            Text { text: "Brightness"; font-size: Theme.text-md; font-weight: 600; color: Theme.text; }
+            Rectangle { horizontal-stretch: 1; }
+            Text { text: round(zc.brightness-value) + "%"; font-size: Theme.text-md; color: Theme.text-muted; }
+        }
+        Slider {
+            minimum: 0;
+            maximum: 100;
+            step: 1;
+            value: zc.brightness-value;
+            label: "Brightness";
+            value-text: round(zc.brightness-value) + "%";
+            moved(v) => { LightingBridge.brightness(zc.zone, v); }
+        }
+        if zc.brightness-unreadable: Muted { text: "Current brightness could not be read."; }
+    }
+}
+
+// The illustration: tinted photo, plain photo or line-art.
+component LightingIllustration inherits Rectangle {
+    in property <LightingArtView> art;
+    in property <image> photo;
+    accessible-role: none;
+    if art.mode == "photo": Image {
+        source: root.photo;
+        source-clip-x: art.clip-w > 0 ? art.clip-x : 0;
+        source-clip-y: art.clip-w > 0 ? art.clip-y : 0;
+        source-clip-width: art.clip-w > 0 ? art.clip-w : root.photo.width;
+        source-clip-height: art.clip-w > 0 ? art.clip-h : root.photo.height;
+        image-fit: contain;
+        width: parent.width;
+        height: parent.height;
+    }
+    if art.mode == "art": DeviceLineArt {
+        kind: art.kind;
+        colors: art.colors;
+        keyboard-keys: LightingBridge.keyboard-keys;
+        keypad-keys: LightingBridge.keypad-keys;
+        width: parent.width;
+        height: parent.height;
+    }
+}
+
+export component LightingTab inherits HorizontalLayout {
+    // Narrow: the art goes above the cards. Set from the window width.
+    in property <bool> wide: true;
+    spacing: Theme.space-6;
+    alignment: stretch;
+
+    if root.wide && LightingBridge.art.mode != "": Rectangle {
+        horizontal-stretch: 0.8;
+        min-width: 200px;
+        LightingIllustration {
+            art: LightingBridge.art;
+            photo: LightingBridge.photo;
+            x: (parent.width - self.width) / 2;
+            y: Theme.space-6;
+            width: min(parent.width - 2 * Theme.space-4, 300px);
+            height: 340px;
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1.4;
+        spacing: Theme.gap;
+        alignment: start;
+        if !root.wide && LightingBridge.art.mode != "": LightingIllustration {
+            art: LightingBridge.art;
+            photo: LightingBridge.photo;
+            height: 220px;
+        }
+        for c in LightingBridge.cards: ZoneCardView { zc: c; }
+        if LightingBridge.overrides.length > 0: VerticalLayout {
+            spacing: Theme.space-1;
+            padding-top: Theme.space-2;
+            Text {
+                text: "ZONE OVERRIDES";
+                font-size: Theme.text-xs;
+                font-weight: 700;
+                color: Theme.text-muted;
+                letter-spacing: 0.6px;
+                accessible-role: AccessibleRole.text;
+                accessible-label: "Zone overrides";
+            }
+            Muted { text: LightingBridge.overrides-note; font-size: Theme.text-sm; }
+        }
+        for c in LightingBridge.overrides: ZoneCardView { zc: c; }
+    }
+}

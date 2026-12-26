@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Renders the window over the mock provider into a PNG, without a display:
 //!   cargo run -p tuxrazer-gui --example snapshot -- out.png [device-id] [tab]
-//! `SNAPSHOT_PHOTO=<png>` shows that image as the selected device's photo.
+//! `SNAPSHOT_PHOTO=<png>` shows that image as the selected device's photo;
+//! `SNAPSHOT_PHOTO_URL=<url>` sets the URL it came from (photo calibration);
+//! `SNAPSHOT_STATIC=<#hex>` applies that static colour to All LEDs (mock).
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
@@ -46,7 +48,13 @@ fn main() {
     let ctrl = Controller::new(core, images, rt.handle().clone());
     let _r = attach(&ui, &ctrl, false);
     rt.block_on(ctrl.load());
+    // Let the per-device follow-up loads (lighting, remap) finish.
+    rt.block_on(tokio::time::sleep(std::time::Duration::from_millis(300)));
     if let Some(id) = args.get(1) {
+        if let Ok(url) = std::env::var("SNAPSHOT_PHOTO_URL") {
+            let mut s = ctrl.state();
+            s.lighting.entry(id.clone()).or_default().image_url = Some(url);
+        }
         if let Ok(path) = std::env::var("SNAPSHOT_PHOTO") {
             let bytes = std::fs::read(path).unwrap();
             let photo =
@@ -54,10 +62,20 @@ fn main() {
             ctrl.state().set_photo(id, photo);
         }
         ctrl.select_device(id);
+        if let Ok(hex) = std::env::var("SNAPSHOT_STATIC") {
+            let color = tuxrazer_gui::lighting::hex_to_rgb(&hex).expect("hex colour");
+            let change = tuxrazer_core::SettingChange::Effect {
+                zone: tuxrazer_core::LightingZone::Main,
+                effect: tuxrazer_core::Effect::Static { color },
+            };
+            rt.block_on(ctrl.apply_lighting_changes(id, &[change]))
+                .unwrap();
+        }
     }
     if let Some(tab) = args.get(2) {
         ctrl.select_tab(tab);
     }
+    rt.block_on(tokio::time::sleep(std::time::Duration::from_millis(200)));
     render_now();
     slint::platform::update_timers_and_animations();
 

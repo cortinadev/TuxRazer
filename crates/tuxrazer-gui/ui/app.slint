@@ -12,6 +12,8 @@ import { DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, Header
 
 export { Pages, ProfilesPageView, ProfileRow, DiagPageView, DiagRow, ImagePromptView }
 export { TuxTray } from "tray.slint";
+import { LightingTab, LightingBridge, ZoneCard, LightingArtView, ArtColors } from "lighting.slint";
+export { LightingBridge, ZoneCard, LightingArtView, ArtColors }
 export { Theme, DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, HeaderView, BodyView, DpiView, StageChip, PollView, PollOption, BatteryView, PowerView }
 
 component TopBar inherits Rectangle {
@@ -291,7 +293,7 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                 }
-                                if body.kind == "tabs" && body.current-tab == "lighting": ComingSoon { what: "Lighting"; }
+                                if body.kind == "tabs" && body.current-tab == "lighting": LightingTab { wide: root.width - Theme.sidebar-w - 2 * Theme.space-8 >= 760px; }
                                 if body.kind == "tabs" && body.current-tab == "buttons": ComingSoon { what: "Buttons"; }
                             }
                             // Disconnected: block input over the last known values.

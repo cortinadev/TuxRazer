@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! UI state and its transitions, ported from ui/src/store/appStore.ts
-//! (without the lighting parts, which come in phase 2). Pure: methods return
-//! the follow-up work (`Effect`) instead of doing I/O.
+//! (lighting in lighting.rs, remapping in remap_state.rs). Pure: methods
+//! return the follow-up work (`Effect`) instead of doing I/O.
 
 use crate::forms::{CardKind, Forms};
 use std::collections::HashMap;
@@ -106,6 +106,10 @@ pub enum Effect {
     Reload,
     Refresh(String),
     LoadPhoto(String),
+    /// Lighting overrides and image URL (config file and daemon, no writes).
+    LoadLighting(String),
+    /// Remap status, inputs and profiles of the device on screen.
+    LoadRemap(String),
 }
 
 /// Result of the backend-status + device-list part of a load.
@@ -137,6 +141,11 @@ pub struct AppState {
     pub profiles: crate::profiles::ProfilesState,
     pub diag: crate::diagnostics::DiagState,
     pub images: crate::image_prompt::ImagesUi,
+    /// Lighting state per device id (lighting.rs).
+    pub lighting: HashMap<String, crate::lighting::DeviceLighting>,
+    pub lighting_forms: crate::lighting::LightingForms,
+    /// The Buttons tab of the device on screen (remap_state.rs).
+    pub buttons: crate::remap_state::ButtonsState,
     load_generation: u64,
 }
 
@@ -162,6 +171,7 @@ impl AppState {
 
     /// Keeps the drafts in step with the device on screen.
     fn sync_forms(&mut self) {
+        self.sync_lighting_forms();
         if self.forms.device_id != self.selected_id {
             self.forms = Forms {
                 device_id: self.selected_id.clone(),
@@ -181,7 +191,9 @@ impl AppState {
         self.selected_id = Some(id.to_owned());
         self.view = View::Devices;
         self.sync_forms();
-        self.photo_effect(id)
+        let mut fx = self.photo_effect(id);
+        fx.extend(self.remap_effect());
+        fx
     }
 
     pub fn select_tab(&mut self, tab: Tab) {
@@ -259,9 +271,15 @@ impl AppState {
                     .iter()
                     .map(|e| Effect::Refresh(e.device.id.clone()))
                     .collect();
+                fx.extend(
+                    self.devices
+                        .iter()
+                        .map(|e| Effect::LoadLighting(e.device.id.clone())),
+                );
                 if let Some(id) = self.selected_id.clone() {
                     fx.extend(self.photo_effect(&id));
                 }
+                fx.extend(self.remap_effect());
                 fx
             }
         }
@@ -276,6 +294,7 @@ impl AppState {
     pub fn finish_refresh(&mut self, id: &str, result: Result<DeviceState, TuxError>) {
         match result {
             Ok(state) => {
+                self.prune_stale(id, &state);
                 if let Some(e) = self.entry_mut(id) {
                     e.state = Some(state);
                     e.state_error = None;
@@ -360,12 +379,16 @@ impl AppState {
                 } else {
                     self.devices.push(DeviceEntry::new(device));
                 }
-                let mut fx = vec![Effect::Refresh(id.clone())];
+                let mut fx = vec![
+                    Effect::Refresh(id.clone()),
+                    Effect::LoadLighting(id.clone()),
+                ];
                 if self.selected_id.is_none() {
                     self.selected_id = Some(id.clone());
                     self.sync_forms();
                     fx.extend(self.photo_effect(&id));
                 }
+                fx.extend(self.remap_replugged(&id));
                 fx
             }
             DeviceEvent::Removed { id } => {
@@ -375,6 +398,7 @@ impl AppState {
                 vec![]
             }
             DeviceEvent::StateChanged { id, state } => {
+                self.prune_stale(&id, &state);
                 if let Some(e) = self.entry_mut(&id) {
                     e.state = Some(state);
                     e.state_error = None;
@@ -488,7 +512,7 @@ mod tests {
         let dev = s.entry(id).unwrap().device.clone();
         assert_eq!(
             s.handle_event(DeviceEvent::Added { device: dev }),
-            vec![Effect::Refresh(id.into())]
+            vec![Effect::Refresh(id.into()), Effect::LoadLighting(id.into())]
         );
         assert!(s.entry(id).unwrap().connected);
         let st = DeviceState {
@@ -554,8 +578,8 @@ mod tests {
     fn photo_lookup_happens_once() {
         let mut s = loaded();
         let id = fixtures::COBRA_ID;
-        assert_eq!(s.select(id), vec![Effect::LoadPhoto(id.into())]);
+        assert!(s.select(id).contains(&Effect::LoadPhoto(id.into())));
         s.set_photo(id, None);
-        assert!(s.select(id).is_empty());
+        assert!(!s.select(id).contains(&Effect::LoadPhoto(id.into())));
     }
 }

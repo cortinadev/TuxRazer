@@ -20,9 +20,9 @@ pub type Notifier = Box<dyn Fn() + Send + Sync>;
 
 pub struct Controller {
     state: Mutex<AppState>,
-    core: Arc<AppCore>,
-    images: Arc<ImageService>,
-    rt: tokio::runtime::Handle,
+    pub(crate) core: Arc<AppCore>,
+    pub(crate) images: Arc<ImageService>,
+    pub(crate) rt: tokio::runtime::Handle,
     notify: Mutex<Option<Notifier>>,
     render_pending: AtomicBool,
     diag_runner: Mutex<crate::diagnostics::DiagRunner>,
@@ -124,6 +124,12 @@ impl Controller {
                 }
                 Effect::LoadPhoto(id) => {
                     self.rt.spawn(async move { me.load_photo(&id).await });
+                }
+                Effect::LoadLighting(id) => {
+                    self.rt.spawn(async move { me.load_lighting(&id).await });
+                }
+                Effect::LoadRemap(id) => {
+                    self.rt.spawn(async move { me.load_remap(&id).await });
                 }
             }
         }
@@ -423,6 +429,7 @@ pub struct Renderer {
     tabs: Rc<VecModel<TabItem>>,
     stages: Rc<VecModel<StageChip>>,
     poll_options: Rc<VecModel<PollOption>>,
+    extra: crate::bridge::Bridge,
 }
 
 /// Updates a model in place so unchanged rows keep their elements (and focus).
@@ -485,6 +492,7 @@ impl Renderer {
         sync_rows(&self.tabs, &v.tabs);
         sync_rows(&self.stages, &v.dpi_stages);
         sync_rows(&self.poll_options, &v.poll_options);
+        self.extra.render(&ui, &self.ctrl);
         if *self.last_photo.borrow() != v.photo_id {
             *self.last_photo.borrow_mut() = v.photo_id.clone();
             ui.set_photo(
@@ -519,6 +527,7 @@ pub fn attach(ui: &AppWindow, ctrl: &Arc<Controller>, threaded: bool) -> Rc<Rend
         tabs: Rc::new(VecModel::default()),
         stages: Rc::new(VecModel::default()),
         poll_options: Rc::new(VecModel::default()),
+        extra: crate::bridge::Bridge::new(ui),
     });
     ui.set_devices(ModelRc::from(r.devices.clone()));
     ui.set_children(ModelRc::from(r.children.clone()));
@@ -570,6 +579,7 @@ pub fn attach(ui: &AppWindow, ctrl: &Arc<Controller>, threaded: bool) -> Rc<Rend
     on!(on_power_set_threshold, |c, v: f32| c.power_set_threshold(v));
     on!(on_power_apply, |c| c.apply_card(CardKind::Power));
     on!(on_power_revert, |c| c.revert(CardKind::Power));
+    crate::bridge::wire(ui, ctrl);
 
     r.render();
     r
