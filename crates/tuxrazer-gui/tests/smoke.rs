@@ -141,9 +141,13 @@ fn window_over_mock_provider() {
     let chip = ElementHandle::find_by_accessible_label(&ui, "Color #8f9bff, edit color")
         .next()
         .expect("colour chip");
-    chip.invoke_accessible_default_action();
+    // Real clicks: the colour chip and swatches sit under FocusScopes too.
+    mouse_click(&ui, &chip);
     render_now();
-    click(&ui, "Red");
+    let red = ElementHandle::find_by_accessible_label(&ui, "Red")
+        .next()
+        .expect("red swatch");
+    mouse_click(&ui, &red);
     render_now();
     click(&ui, "Apply");
     wait_for(&ctrl, "lighting apply", |s| {
