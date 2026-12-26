@@ -1,0 +1,547 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The device page's Buttons tab (ButtonsSection.tsx, InputList.tsx,
+// RemapStatusBanner.tsx, ProfileBar.tsx). Filled from src/remap_view.rs.
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import { Button, LinkButton, Muted, Notice, Switch } from "widgets.slint";
+import { Select } from "pickers.slint";
+import { MouseShapes } from "art.slint";
+import { HyprlandHelper, RemapEditor } from "editors.slint";
+
+export struct InputRowView {
+    code: string,
+    label: string,
+    summary: string,
+    bound: bool,
+    changed: bool,
+}
+
+export struct CalloutRow {
+    row: InputRowView,
+    left: bool,
+    // Row centre in diagram px.
+    y: float,
+}
+
+export struct Leader {
+    code: string,
+    bound: bool,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    x3: float,
+    y3: float,
+}
+
+export struct DockedLink {
+    id: string,
+    name: string,
+}
+
+export struct ButtonsView {
+    // "" (hidden), "error", "docked" or "ready"
+    mode: string,
+    load-error: string,
+    badge: string,
+    badge-tone: string,
+    badge-label: string,
+    banner-tone: string,
+    banner-title: string,
+    banner-body: string,
+    banner-detail: string,
+    stale-preset: string,
+    driver-mode: string,
+    driver-mode-on: bool,
+    dpi-note: string,
+    profile-index: int,
+    selected-name: string,
+    has-draft: bool,
+    running: bool,
+    busy: bool,
+    dirty: bool,
+    can-stop: bool,
+    can-save: bool,
+    can-apply: bool,
+    saved-text: string,
+    stale-applied: bool,
+    message: string,
+    error: string,
+    // "mouse" or "keys"
+    list-kind: string,
+    diagram-w: float,
+    diagram-h: float,
+    art-x: float,
+    art-y: float,
+    art-w: float,
+    art-h: float,
+    photo: bool,
+    clip-x: int,
+    clip-y: int,
+    clip-w: int,
+    clip-h: int,
+    key-count: string,
+    only-remapped: bool,
+    // "", "confirm" or "name"
+    dialog: string,
+    dialog-title: string,
+    dialog-body: string,
+    dialog-confirm: string,
+    dialog-danger: bool,
+    name-initial: string,
+}
+
+export global RemapBridge {
+    in property <ButtonsView> view;
+    in property <[string]> profiles;
+    in property <[CalloutRow]> callouts;
+    in property <[Leader]> leaders;
+    in property <[InputRowView]> keys;
+    in property <[string]> issues;
+    in property <[DockedLink]> docked;
+    in property <image> photo;
+    callback recheck();
+    callback open-diagnostics();
+    callback retry();
+    callback reapply();
+    callback select-profile(int);
+    callback select-profile-label(string);
+    callback new-profile();
+    callback rename();
+    callback duplicate();
+    callback delete();
+    callback edit(string);
+    callback reset(string);
+    callback stop();
+    callback discard();
+    callback save();
+    callback save-apply();
+    callback key-query(string);
+    callback only-remapped(bool);
+    callback select-device(string);
+    callback dialog-confirm();
+    callback dialog-cancel();
+    callback name-submit(string);
+}
+
+component Badge inherits Rectangle {
+    in property <string> text;
+    in property <string> tone;
+    in property <string> label;
+    property <color> c: tone == "ok" ? Theme.ok : tone == "fail" ? Theme.fail : tone == "pending" ? Theme.warn : Theme.text-muted;
+    height: 22px;
+    width: t.preferred-width + 16px;
+    border-radius: Theme.radius-pill;
+    background: c.with-alpha(0.1);
+    border-width: 1px;
+    border-color: c.with-alpha(0.45);
+    accessible-role: AccessibleRole.text;
+    accessible-label: label != "" ? label : text;
+    accessible-live-region: polite;
+    t := Text { text: root.text; font-size: Theme.text-xs; font-weight: 600; color: root.c; vertical-alignment: center; horizontal-alignment: center; }
+}
+
+component InlineText inherits Text {
+    in property <string> tone;
+    wrap: word-wrap;
+    font-size: Theme.text-sm;
+    color: tone == "fail" ? Theme.fail : tone == "ok" ? Theme.ok : Theme.text-muted;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    accessible-live-region: tone == "fail" ? assertive : polite;
+}
+
+// One input: name and code, what it does, Edit and Reset.
+component InputRowCard inherits Rectangle {
+    in property <InputRowView> r;
+    in property <bool> disabled;
+    in property <bool> right-aligned;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: r.bound ? Theme.accent-line : Theme.border;
+    background: r.bound ? Theme.accent-softer : Theme.bg;
+    accessible-role: list-item;
+    accessible-label: r.label + ": " + r.summary + (r.changed ? ", unsaved" : "");
+    VerticalLayout {
+        padding: Theme.space-3;
+        spacing: Theme.space-1;
+        HorizontalLayout {
+            spacing: Theme.space-2;
+            Text { text: r.label; font-size: Theme.text-md; font-weight: 600; color: Theme.text; overflow: elide; horizontal-stretch: 1; }
+            Text { text: r.code; font-family: "monospace"; font-size: Theme.text-xs; color: Theme.text-muted; vertical-alignment: center; }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-2;
+            Text { text: r.summary; font-size: Theme.text-sm; color: r.bound ? Theme.accent : Theme.text-muted; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+            if r.changed: Badge { text: "Unsaved"; tone: "pending"; }
+            Button { text: "Edit"; small: true; label: "Edit " + r.label; enabled: !disabled; clicked => { RemapBridge.edit(r.code); } }
+            if r.bound: Button { text: "Reset"; small: true; variant: "ghost"; label: "Reset " + r.label + " to default"; enabled: !disabled; clicked => { RemapBridge.reset(r.code); } }
+        }
+    }
+}
+
+// Callouts around the mouse with leader lines (photo or outline).
+component MouseDiagram inherits Rectangle {
+    in property <ButtonsView> v;
+    property <length> dw: v.diagram-w * 1px;
+    property <length> dh: v.diagram-h * 1px;
+    property <bool> narrow: self.width < 640px;
+    property <length> colw: (self.width - dw - 2 * Theme.space-3) / 2;
+    property <length> row-h: 80px;
+    height: narrow ? RemapBridge.callouts.length * (row-h + Theme.space-2) : dh;
+    accessible-role: list;
+    accessible-label: "Buttons";
+
+    if !narrow: Rectangle {
+        x: colw + Theme.space-3;
+        width: dw;
+        height: dh;
+        if v.photo: Image {
+            source: RemapBridge.photo;
+            source-clip-x: v.clip-x;
+            source-clip-y: v.clip-y;
+            source-clip-width: v.clip-w;
+            source-clip-height: v.clip-h;
+            x: v.art-x * 1px;
+            y: v.art-y * 1px;
+            width: v.art-w * 1px;
+            height: v.art-h * 1px;
+            image-fit: fill;
+            accessible-role: none;
+        }
+        if !v.photo: MouseShapes {
+            x: v.art-x * 1px;
+            y: v.art-y * 1px;
+            width: v.art-w * 1px;
+            height: v.art-h * 1px;
+        }
+        for l in RemapBridge.leaders: Rectangle {
+            Path {
+                x: 0;
+                y: 0;
+                width: dw;
+                height: dh;
+                viewbox-width: v.diagram-w;
+                viewbox-height: v.diagram-h;
+                stroke: l.bound ? Theme.accent : Theme.art-stroke;
+                stroke-width: 1.5px;
+                stroke-line-join: round;
+                commands: "M " + l.x1 + " " + l.y1 + " L " + l.x2 + " " + l.y2 + " L " + l.x3 + " " + l.y3;
+                accessible-role: none;
+            }
+            Rectangle {
+                x: l.x1 * 1px - 3px;
+                y: l.y1 * 1px - 3px;
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: l.bound ? Theme.accent : Theme.art-stroke;
+            }
+        }
+    }
+    for c[i] in RemapBridge.callouts: InputRowCard {
+        r: c.row;
+        disabled: v.busy;
+        x: narrow ? 0 : c.left ? 0 : colw + 2 * Theme.space-3 + dw;
+        y: narrow ? i * (row-h + Theme.space-2) : c.y * 1px - row-h / 2;
+        width: narrow ? root.width : colw;
+        height: row-h;
+    }
+}
+
+// Keyboard keys: search, "Remapped only" and a grid of rows.
+component KeyList inherits VerticalLayout {
+    in property <ButtonsView> v;
+    spacing: Theme.space-3;
+    HorizontalLayout {
+        spacing: Theme.space-4;
+        alignment: start;
+        VerticalLayout {
+            spacing: Theme.space-1;
+            Text { text: "Search keys"; font-size: Theme.text-sm; color: Theme.text-muted; }
+            Rectangle {
+                width: 260px;
+                height: Theme.control-h;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: q.has-focus ? Theme.accent : Theme.border-strong;
+                background: Theme.interactive;
+                q := TextInput {
+                    x: Theme.space-3;
+                    width: parent.width - 2 * Theme.space-3;
+                    single-line: true;
+                    color: Theme.text;
+                    font-size: Theme.text-md;
+                    vertical-alignment: center;
+                    accessible-role: text-input;
+                    accessible-label: "Search keys";
+                    accessible-placeholder-text: "e.g. Caps, F5, KEY_ESC";
+                    edited => { RemapBridge.key-query(self.text); }
+                }
+                if q.text == "": Text {
+                    x: Theme.space-3;
+                    text: "e.g. Caps, F5, KEY_ESC";
+                    color: Theme.text-muted;
+                    font-size: Theme.text-md;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+        Switch {
+            y: parent.height - self.height - 4px;
+            text: "Remapped only";
+            checked: v.only-remapped;
+            toggled(on) => { RemapBridge.only-remapped(on); }
+        }
+        InlineText { text: v.key-count; vertical-alignment: bottom; }
+    }
+    ScrollView {
+        property <int> cols: max(1, floor(self.visible-width / 300px));
+        property <length> cw: self.visible-width / cols;
+        property <length> rh: 84px;
+        height: min(420px, ceil(RemapBridge.keys.length / cols) * rh + 4px);
+        content-height: ceil(RemapBridge.keys.length / cols) * rh;
+        accessible-role: list;
+        accessible-label: "Keys";
+        for k[i] in RemapBridge.keys: InputRowCard {
+            r: k;
+            disabled: v.busy;
+            x: mod(i, cols) * cw;
+            y: floor(i / cols) * rh;
+            width: cw - Theme.space-2;
+            height: rh - Theme.space-2;
+        }
+    }
+}
+
+component Section inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: Theme.border;
+    accessible-role: groupbox;
+    accessible-label: "Buttons";
+}
+
+export component ButtonsTab inherits VerticalLayout {
+    property <ButtonsView> v: RemapBridge.view;
+    alignment: start;
+
+    if v.mode == "docked": Section {
+        VerticalLayout {
+            padding: Theme.space-5;
+            spacing: Theme.space-3;
+            Text { text: "Buttons"; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Theme.space-1;
+                Text { text: "Buttons are remapped on"; color: Theme.text; font-size: Theme.text-md; }
+                for d[i] in RemapBridge.docked: HorizontalLayout {
+                    if i > 0: Text { text: i == RemapBridge.docked.length - 1 ? "and" : ","; color: Theme.text; }
+                    LinkButton { text: d.name; clicked => { RemapBridge.select-device(d.id); } }
+                }
+                Text { text: "."; color: Theme.text; }
+            }
+            Muted { text: "The dock passes the mouse's buttons through, so they are set up on the mouse's page."; font-size: Theme.text-sm; wrap: word-wrap; }
+        }
+    }
+
+    if v.mode == "error": Section {
+        VerticalLayout {
+            padding: Theme.space-5;
+            spacing: Theme.space-3;
+            Text { text: "Buttons"; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; }
+            InlineText { text: v.load-error; tone: "fail"; }
+            HorizontalLayout { alignment: start; Button { text: "Retry"; clicked => { RemapBridge.retry(); } } }
+        }
+    }
+
+    if v.mode == "ready": Section {
+        VerticalLayout {
+            HorizontalLayout {
+                padding: Theme.space-5;
+                padding-bottom: Theme.space-2;
+                spacing: Theme.space-3;
+                Text { text: "Buttons"; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                Badge { text: v.badge; tone: v.badge-tone; label: v.badge-label; }
+            }
+            VerticalLayout {
+                padding-left: Theme.space-5;
+                padding-right: Theme.space-5;
+                padding-bottom: Theme.space-5;
+                spacing: Theme.space-4;
+                Muted {
+                    text: "Remap buttons and keys to other keys, combinations, macros or gestures. Changes apply only when you press Save and apply, and you can stop remapping at any time.";
+                    font-size: Theme.text-sm;
+                    wrap: word-wrap;
+                }
+                if v.banner-tone == "ok": InlineText { text: v.banner-title; }
+                if v.banner-tone != "ok": Notice {
+                    title: v.banner-title;
+                    tone: v.banner-tone;
+                    body: v.banner-body;
+                    detail: v.banner-detail;
+                    Button { text: "Check again"; variant: "ghost"; clicked => { RemapBridge.recheck(); } }
+                    Button { text: "Open diagnostics"; variant: "ghost"; clicked => { RemapBridge.open-diagnostics(); } }
+                }
+                if v.stale-preset != "": Notice {
+                    title: "The applied profile is out of date.";
+                    tone: "warn";
+                    body: v.stale-preset;
+                    Button { text: "Re-apply"; enabled: !v.busy && v.running; clicked => { RemapBridge.reapply(); } }
+                }
+                if v.driver-mode != "": HorizontalLayout {
+                    spacing: Theme.space-2;
+                    alignment: start;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        background: v.driver-mode-on ? Theme.accent : Theme.text-muted;
+                    }
+                    InlineText { text: v.driver-mode; }
+                }
+                if v.dpi-note != "": InlineText { text: v.dpi-note; }
+
+                // Profile bar.
+                HorizontalLayout {
+                    spacing: Theme.space-3;
+                    alignment: start;
+                    if RemapBridge.profiles.length > 0: Text { text: "Remap profile"; font-size: Theme.text-md; color: Theme.text; vertical-alignment: center; }
+                    if RemapBridge.profiles.length > 0: Select {
+                        width: 240px;
+                        options: RemapBridge.profiles;
+                        index: v.profile-index;
+                        label: "Remap profile";
+                        enabled: !v.busy;
+                        changed(i) => { RemapBridge.select-profile(i); }
+                        changed-label(l) => { RemapBridge.select-profile-label(l); }
+                    }
+                    Button { text: "New profile"; small: true; enabled: !v.busy; clicked => { RemapBridge.new-profile(); } }
+                    if v.selected-name != "": Button { text: "Rename"; small: true; variant: "ghost"; label: "Rename " + v.selected-name; enabled: !v.busy; clicked => { RemapBridge.rename(); } }
+                    if v.selected-name != "": Button { text: "Duplicate"; small: true; variant: "ghost"; label: "Duplicate " + v.selected-name; enabled: !v.busy; clicked => { RemapBridge.duplicate(); } }
+                    if v.selected-name != "": Button { text: "Delete"; small: true; variant: "ghost"; label: "Delete " + v.selected-name; enabled: !v.busy; clicked => { RemapBridge.delete(); } }
+                }
+
+                if !v.has-draft: Muted { text: "No remap profiles for this device yet. Create one to start remapping."; }
+                if v.has-draft && v.list-kind == "mouse": MouseDiagram { v: v; }
+                if v.has-draft && v.list-kind == "keys": KeyList { v: v; }
+                if v.has-draft && RemapBridge.issues.length > 0: VerticalLayout {
+                    spacing: Theme.space-1;
+                    accessible-role: list;
+                    accessible-label: "Problems to fix before saving";
+                    for m in RemapBridge.issues: InlineText { text: "• " + m; tone: "fail"; }
+                }
+                if v.has-draft && RemapEditor.hypr.shown: HyprlandHelper { }
+                if v.error != "": InlineText { text: v.error; tone: "fail"; }
+                if v.message != "": InlineText { text: v.message; tone: "ok"; }
+                if v.stale-applied: InlineText { text: "The saved version differs from what is applied. Press Save and apply to update it."; }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                padding: Theme.space-4;
+                padding-left: Theme.space-5;
+                padding-right: Theme.space-5;
+                spacing: Theme.space-2;
+                Text {
+                    text: v.saved-text;
+                    font-size: Theme.text-sm;
+                    color: v.dirty ? Theme.warn : Theme.text-muted;
+                    vertical-alignment: center;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: self.text;
+                    accessible-live-region: polite;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: "Stop remapping"; variant: "ghost"; enabled: v.can-stop; clicked => { RemapBridge.stop(); } }
+                Button { text: "Discard changes"; variant: "ghost"; enabled: !v.busy && v.dirty; clicked => { RemapBridge.discard(); } }
+                Button { text: "Save"; enabled: v.can-save; clicked => { RemapBridge.save(); } }
+                Button { text: v.busy ? "Working…" : "Save and apply"; variant: "primary"; enabled: v.can-apply; clicked => { RemapBridge.save-apply(); } }
+            }
+        }
+    }
+}
+
+// Modal dialogs over the window: confirmations and the profile name.
+export component RemapDialogs inherits Rectangle {
+    property <ButtonsView> v: RemapBridge.view;
+    property <string> typed;
+    background: Theme.scrim;
+    // Swallow clicks behind the dialog.
+    TouchArea { }
+    FocusScope {
+        focus-on-click: false;
+        key-pressed(e) => {
+            if e.text == Key.Escape { RemapBridge.dialog-cancel(); return accept; }
+            reject
+        }
+    }
+    panel := Rectangle {
+        width: min(root.width - 2 * Theme.space-6, 460px);
+        height: col.preferred-height;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.surface;
+        border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000080;
+        accessible-role: groupbox;
+        accessible-label: v.dialog-title;
+        col := VerticalLayout {
+            padding: Theme.space-5;
+            spacing: Theme.space-4;
+            Text { text: v.dialog-title; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; }
+            if v.dialog == "confirm": Text { text: v.dialog-body; wrap: word-wrap; color: Theme.text; font-size: Theme.text-md; }
+            if v.dialog == "name": VerticalLayout {
+                spacing: Theme.space-1;
+                Text { text: "Profile name"; font-size: Theme.text-sm; color: Theme.text-muted; }
+                Rectangle {
+                    height: Theme.control-h;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: name.has-focus ? Theme.accent : Theme.border-strong;
+                    background: Theme.interactive;
+                    name := TextInput {
+                        x: Theme.space-3;
+                        width: parent.width - 2 * Theme.space-3;
+                        single-line: true;
+                        color: Theme.text;
+                        font-size: Theme.text-md;
+                        vertical-alignment: center;
+                        accessible-role: text-input;
+                        accessible-label: "Profile name";
+                        init => { self.text = v.name-initial; root.typed = self.text; self.focus(); self.select-all(); }
+                        edited => { root.typed = self.text; }
+                        accepted => { if self.text != "" { RemapBridge.name-submit(self.text); } }
+                        key-pressed(e) => {
+                            if e.text == Key.Escape { RemapBridge.dialog-cancel(); return accept; }
+                            reject
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-2;
+                Button { text: "Cancel"; variant: "ghost"; clicked => { RemapBridge.dialog-cancel(); } }
+                if v.dialog == "confirm": Button {
+                    text: v.dialog-confirm;
+                    variant: "primary";
+                    clicked => { RemapBridge.dialog-confirm(); }
+                }
+                if v.dialog == "name": Button {
+                    text: v.dialog-confirm;
+                    variant: "primary";
+                    enabled: root.typed != "";
+                    clicked => { RemapBridge.name-submit(root.typed); }
+                }
+            }
+        }
+    }
+}

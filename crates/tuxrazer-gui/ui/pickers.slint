@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A drop-down select and a small colour picker (hex field, swatches and
+// HSV sliders). Both are keyboard and AT operable.
+
+import { Theme } from "tokens.slint";
+import { Slider } from "widgets.slint";
+
+component Ring inherits Rectangle {
+    in property <bool> shown;
+    in property <length> radius: Theme.radius;
+    in property <length> w;
+    in property <length> h;
+    x: -3px;
+    y: -3px;
+    width: w + 6px;
+    height: h + 6px;
+    border-radius: radius + 3px;
+    border-width: shown ? 2px : 0px;
+    border-color: Theme.focus;
+}
+
+// Drop-down list. `index` is the shown option (-1 shows `placeholder`);
+// choosing reports `changed(index)` and the owner feeds `index` back.
+// Up/Down (or AT increment/decrement) step through the options; AT
+// set-value picks an option by its label.
+export component Select inherits Rectangle {
+    in property <[string]> options;
+    in property <int> index: -1;
+    in property <string> label;
+    in property <string> placeholder: "Choose…";
+    in property <bool> enabled: true;
+    callback changed(int);
+    // AT set-value: the owner maps the label to an option.
+    callback changed-label(string);
+
+    property <string> current: index >= 0 && index < options.length ? options[index] : placeholder;
+
+    height: Theme.control-h;
+    min-width: 180px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: fs.has-focus ? Theme.accent : Theme.border-strong;
+    background: touch.has-hover && enabled ? Theme.interactive-hover : Theme.interactive;
+    opacity: enabled ? 1 : 0.6;
+
+    accessible-role: combobox;
+    accessible-label: label;
+    accessible-value: current;
+    accessible-enabled: enabled;
+    accessible-action-default => { if enabled { popup.show(); } }
+    accessible-action-increment => { if enabled && index < options.length - 1 { changed(index + 1); } }
+    accessible-action-decrement => { if enabled && index > 0 { changed(index - 1); } }
+    accessible-action-set-value(v) => { if enabled { changed-label(v); } }
+
+    HorizontalLayout {
+        padding-left: Theme.space-3;
+        padding-right: Theme.space-3;
+        spacing: Theme.space-2;
+        Text {
+            text: root.current;
+            color: root.index >= 0 ? Theme.text : Theme.text-muted;
+            font-size: Theme.text-md;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Text { text: "▾"; color: Theme.text-muted; vertical-alignment: center; accessible-role: none; }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { fs.focus(); popup.show(); }
+    }
+    fs := FocusScope {
+        focus-on-click: false;
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == Key.DownArrow { if root.index < root.options.length - 1 { root.changed(root.index + 1); } return accept; }
+            if e.text == Key.UpArrow { if root.index > 0 { root.changed(root.index - 1); } return accept; }
+            if e.text == " " || e.text == "\n" { popup.show(); return accept; }
+            reject
+        }
+    }
+    Ring { shown: fs.has-focus; w: root.width; h: root.height; }
+
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 2px;
+        width: root.width;
+        Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: #00000080;
+            VerticalLayout {
+                padding: Theme.space-1;
+                for o[i] in root.options: Rectangle {
+                    height: Theme.control-h;
+                    border-radius: Theme.radius-sm;
+                    background: i == root.index ? Theme.accent-soft : ot.has-hover ? Theme.interactive-hover : transparent;
+                    accessible-role: list-item;
+                    accessible-label: o;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: i == root.index;
+                    accessible-action-default => { root.changed(i); popup.close(); }
+                    HorizontalLayout {
+                        padding-left: Theme.space-3;
+                        Text { text: o; color: Theme.text; font-size: Theme.text-md; vertical-alignment: center; }
+                    }
+                    ot := TouchArea { clicked => { root.changed(i); popup.close(); } }
+                }
+            }
+        }
+    }
+}
+
+// One colour: a chip that opens the editor, and the hex field.
+export component ColorField inherits VerticalLayout {
+    in property <string> label;
+    in property <color> value;
+    in property <string> hex;
+    in property <float> hue;
+    in property <float> sat;
+    in property <float> val;
+    in property <[color]> swatches;
+    in property <[string]> swatch-names;
+    callback set-hex(string);
+    callback set-hsv(float, float, float);
+    callback pick(int);
+
+    property <bool> open;
+    spacing: Theme.space-2;
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-3;
+        chip := Rectangle {
+            width: 40px;
+            height: 30px;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            background: root.value;
+            accessible-role: button;
+            accessible-label: root.label + " " + root.hex + (root.open ? ", close color editor" : ", edit color");
+            accessible-action-default => { root.open = !root.open; }
+            TouchArea { mouse-cursor: pointer; clicked => { cfs.focus(); root.open = !root.open; } }
+            cfs := FocusScope {
+                focus-on-click: false;
+                key-pressed(e) => {
+                    if e.text == " " || e.text == "\n" { root.open = !root.open; return accept; }
+                    reject
+                }
+            }
+            Ring { shown: cfs.has-focus; radius: Theme.radius-sm; w: chip.width; h: chip.height; }
+        }
+        Text { text: root.label; font-size: Theme.text-md; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+        Rectangle {
+            width: 96px;
+            height: 30px;
+            border-radius: Theme.radius-sm;
+            border-width: 1px;
+            border-color: hexin.has-focus ? Theme.accent : Theme.border-strong;
+            background: Theme.interactive;
+            hexin := TextInput {
+                x: Theme.space-2;
+                width: parent.width - 2 * Theme.space-2;
+                single-line: true;
+                font-family: "monospace";
+                font-size: Theme.text-sm;
+                color: Theme.text;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-label: root.label + " hex value";
+                init => { self.text = root.hex; }
+                accepted => { root.set-hex(self.text); self.text = root.hex; }
+                changed has-focus => {
+                    if !self.has-focus { root.set-hex(self.text); self.text = root.hex; }
+                }
+            }
+        }
+    }
+    changed hex => { if !hexin.has-focus { hexin.text = root.hex; } }
+
+    if root.open: Rectangle {
+        background: Theme.bg;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            padding: Theme.space-3;
+            spacing: Theme.space-3;
+            HorizontalLayout {
+                alignment: start;
+                spacing: Theme.space-2;
+                accessible-role: list;
+                accessible-label: root.label + " swatches";
+                for c[i] in root.swatches: Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 12px;
+                    background: c;
+                    border-width: c == root.value ? 2px : 1px;
+                    border-color: c == root.value ? Theme.text : Theme.border-strong;
+                    accessible-role: button;
+                    accessible-label: root.swatch-names[i];
+                    accessible-action-default => { root.pick(i); }
+                    TouchArea { mouse-cursor: pointer; clicked => { sfs.focus(); root.pick(i); } }
+                    sfs := FocusScope {
+                        focus-on-click: false;
+                        key-pressed(e) => {
+                            if e.text == " " || e.text == "\n" { root.pick(i); return accept; }
+                            reject
+                        }
+                    }
+                    Ring { shown: sfs.has-focus; radius: 12px; w: 24px; h: 24px; }
+                }
+            }
+            for row in [
+                { name: "Hue", unit: "°", max: 359, step: 1 },
+                { name: "Saturation", unit: "%", max: 100, step: 1 },
+                { name: "Value", unit: "%", max: 100, step: 1 },
+            ]: HorizontalLayout {
+                spacing: Theme.space-3;
+                property <float> v: row.name == "Hue" ? root.hue : row.name == "Saturation" ? root.sat * 100 : root.val * 100;
+                Text { text: row.name; width: 80px; color: Theme.text-muted; font-size: Theme.text-sm; vertical-alignment: center; }
+                Slider {
+                    horizontal-stretch: 1;
+                    y: (parent.height - self.height) / 2;
+                    minimum: 0;
+                    maximum: row.max;
+                    step: row.step;
+                    value: v;
+                    label: root.label + " " + row.name;
+                    value-text: round(v) + row.unit;
+                    moved(x) => {
+                        if row.name == "Hue" { root.set-hsv(x, root.sat, root.val); }
+                        else if row.name == "Saturation" { root.set-hsv(root.hue, x / 100, root.val); }
+                        else { root.set-hsv(root.hue, root.sat, x / 100); }
+                    }
+                }
+                Text { text: round(v) + row.unit; width: 44px; color: Theme.text; font-size: Theme.text-sm; vertical-alignment: center; horizontal-alignment: right; }
+            }
+        }
+    }
+}

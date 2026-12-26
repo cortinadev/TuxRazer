@@ -53,8 +53,8 @@ pub fn has_any_feature(caps: &Capabilities) -> bool {
     has_performance(caps) || has_lighting(caps)
 }
 
-/// Device tabs in order. Buttons is listed only for a dock with a docked
-/// mouse until remapping comes to the native UI.
+/// Device tabs in order. Buttons is listed for a dock with a docked mouse,
+/// or once the remap state has loaded with inputs (or a load error).
 pub fn device_tabs(caps: &Capabilities, buttons: bool) -> Vec<Tab> {
     let mut tabs = Vec::new();
     if has_performance(caps) {
@@ -359,8 +359,7 @@ fn device_page(state: &AppState, entry: &DeviceEntry, v: &mut ViewData) {
             ..Default::default()
         }
     } else {
-        let docked = entry.connected && !children.is_empty();
-        let tabs = device_tabs(caps, docked);
+        let tabs = device_tabs(caps, state.buttons_tab());
         let current = if tabs.contains(&state.tab) {
             state.tab
         } else {

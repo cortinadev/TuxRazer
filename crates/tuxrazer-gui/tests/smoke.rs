@@ -7,7 +7,9 @@ use slint::{ComponentHandle, Model};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tuxrazer_core::DeviceProvider;
+use tuxrazer_core::lighting::LightingPrefsStore;
 use tuxrazer_core::profiles::ProfileStore;
+use tuxrazer_core::{Effect, LightingZone};
 use tuxrazer_gui::state::Phase;
 use tuxrazer_gui::{Controller, attach, render_now, ui::AppWindow};
 use tuxrazer_mock::{MockProvider, fixtures};
@@ -57,10 +59,15 @@ fn window_over_mock_provider() {
     let _guard = rt.enter();
     let dir = tempfile::tempdir().unwrap();
     let mock = MockProvider::new();
-    let core = Arc::new(tuxrazer_app::AppCore::new(
-        Arc::new(mock.clone()),
-        Ok(ProfileStore::new(dir.path().join("profiles"))),
-    ));
+    let core = Arc::new(
+        tuxrazer_app::AppCore::new(
+            Arc::new(mock.clone()),
+            Ok(ProfileStore::new(dir.path().join("profiles"))),
+        )
+        .with_lighting_prefs(Ok(LightingPrefsStore::new(
+            dir.path().join("lighting.json"),
+        ))),
+    );
     // No prefs file: product images stay off, so no network access.
     let images = Arc::new(tuxrazer_app::ImageService::new(
         None,
@@ -121,6 +128,68 @@ fn window_over_mock_provider() {
     click(&ui, "Revert");
     render_now();
     assert!(!ui.get_dpi().dirty);
+
+    // Lighting: a static red on All LEDs.
+    click(&ui, "Lighting");
+    render_now();
+    assert_eq!(ui.get_body().current_tab, "lighting");
+    let effect = ElementHandle::find_by_accessible_label(&ui, "Effect")
+        .find(|h| h.accessible_role() == Some(AccessibleRole::Combobox))
+        .expect("effect picker");
+    effect.set_accessible_value("Static");
+    render_now();
+    let chip = ElementHandle::find_by_accessible_label(&ui, "Color #8f9bff, edit color")
+        .next()
+        .expect("colour chip");
+    // Real clicks: the colour chip and swatches sit under FocusScopes too.
+    mouse_click(&ui, &chip);
+    render_now();
+    let red = ElementHandle::find_by_accessible_label(&ui, "Red")
+        .next()
+        .expect("red swatch");
+    mouse_click(&ui, &red);
+    render_now();
+    click(&ui, "Apply");
+    wait_for(&ctrl, "lighting apply", |s| {
+        s.lighting_forms
+            .zone(LightingZone::Main)
+            .is_some_and(|f| !f.card.applying() && f.draft_effect.is_none())
+    });
+    let st = rt.block_on(mock.device_state(fixtures::COBRA_ID)).unwrap();
+    let main = st
+        .lighting
+        .iter()
+        .find(|z| z.zone == LightingZone::Main)
+        .unwrap();
+    assert_eq!(
+        main.effect,
+        Some(Effect::Static {
+            color: tuxrazer_gui::lighting::SWATCHES[2]
+        })
+    );
+
+    // The logo gets its own settings back when it stops following.
+    // Re-open the tab: the testing backend has no render pass, so rows
+    // replaced in place are only re-instantiated with the tab.
+    click(&ui, "Performance");
+    render_now();
+    click(&ui, "Lighting");
+    render_now();
+    click(&ui, "Same as All LEDs");
+    wait_for(&ctrl, "follow switch", |s| {
+        s.lighting_forms
+            .zone(LightingZone::Logo)
+            .is_some_and(|f| !f.switching)
+    });
+    let prefs = std::fs::read_to_string(dir.path().join("lighting.json")).unwrap();
+    assert!(prefs.contains("logo"), "{prefs}");
+    let st = rt.block_on(mock.device_state(fixtures::COBRA_ID)).unwrap();
+    let logo = st
+        .lighting
+        .iter()
+        .find(|z| z.zone == LightingZone::Logo)
+        .unwrap();
+    assert!(matches!(logo.effect, Some(Effect::Wave { .. })));
 
     // Hotplug: unplugging shows the device as disconnected.
     assert!(mock.disconnect(fixtures::COBRA_ID));

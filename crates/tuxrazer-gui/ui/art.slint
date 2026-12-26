@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Original line-art device illustrations (ui/src/components/art/DeviceArt.tsx):
+// generic device classes, not modelled on any vendor's artwork. Decorative.
+
+import { Theme } from "tokens.slint";
+
+// Per-zone colours for the art. A part is lit only when its `*-lit` is set.
+export struct ArtColors {
+    main-lit: bool,
+    main: color,
+    logo-lit: bool,
+    logo: color,
+    scroll-lit: bool,
+    scroll: color,
+    backlight-lit: bool,
+    backlight: color,
+}
+
+// One stroked/filled shape in the art's viewBox units.
+component Shape inherits Path {
+    in property <float> s: 1;
+    in property <float> line: 2;
+    stroke-width: 1px * line * s;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
+}
+
+// The mouse outline's shapes (viewBox 0 0 160 260); `body-fill` differs in
+// the Buttons diagram.
+export component MouseShapes inherits Rectangle {
+    in property <ArtColors> colors;
+    in property <brush> body-fill: Theme.surface.with-alpha(0.55);
+    property <float> s: min(self.width / 160px, self.height / 260px);
+    accessible-role: none;
+    Shape {
+        s: root.s; viewbox-width: 160; viewbox-height: 260;
+        stroke: Theme.art-stroke; fill: root.body-fill;
+        commands: "M80 8 C42 8 22 44 20 98 L18 168 C17 220 44 252 80 252 C116 252 143 220 142 168 L140 98 C138 44 118 8 80 8 Z";
+    }
+    if colors.main-lit: Shape {
+        s: root.s; viewbox-width: 160; viewbox-height: 260; line: 2.2;
+        stroke: colors.main;
+        commands: "M25 200 C32 232 54 246 80 246 C106 246 128 232 135 200";
+    }
+    Shape {
+        s: root.s; viewbox-width: 160; viewbox-height: 260;
+        stroke: Theme.art-detail;
+        commands: "M80 8 V27 M80 65 V100 M21 98 C46 107 114 107 139 98";
+    }
+    Shape {
+        s: root.s; viewbox-width: 160; viewbox-height: 260; line: colors.scroll-lit ? 2.2 : 2;
+        stroke: colors.scroll-lit ? colors.scroll : Theme.art-stroke;
+        commands: "M80 27 A8 8 0 0 1 88 35 V57 A8 8 0 0 1 72 57 V35 A8 8 0 0 1 80 27 Z";
+    }
+    Shape {
+        s: root.s; viewbox-width: 160; viewbox-height: 260;
+        stroke: Theme.art-detail;
+        commands: "M76 38 H84 M76 46 H84 M76 54 H84";
+    }
+    Shape {
+        s: root.s; viewbox-width: 160; viewbox-height: 260;
+        stroke: Theme.art-stroke;
+        commands: "M78.5 74 H81.5 A3.5 3.5 0 0 1 85 77.5 V83.5 A3.5 3.5 0 0 1 81.5 87 H78.5 A3.5 3.5 0 0 1 75 83.5 V77.5 A3.5 3.5 0 0 1 78.5 74 Z M16 114 A5 5 0 0 1 21 119 V137 A5 5 0 0 1 11 137 V119 A5 5 0 0 1 16 114 Z M16 145 A5 5 0 0 1 21 150 V168 A5 5 0 0 1 11 168 V150 A5 5 0 0 1 16 145 Z";
+    }
+    Shape {
+        s: root.s; viewbox-width: 160; viewbox-height: 260; line: colors.logo-lit ? 2.2 : 2;
+        stroke: colors.logo-lit ? colors.logo : Theme.art-stroke;
+        commands: "M69 192 A11 11 0 1 0 91 192 A11 11 0 1 0 69 192 Z";
+    }
+    Shape {
+        s: root.s; viewbox-width: 160; viewbox-height: 260;
+        stroke: Theme.art-detail;
+        commands: "M46 222 C58 238 102 238 114 222";
+    }
+}
+
+component KeyboardArt inherits Rectangle {
+    in property <ArtColors> colors;
+    in property <string> keys;
+    property <bool> lit: colors.backlight-lit || colors.main-lit;
+    property <color> c: colors.backlight-lit ? colors.backlight : colors.main;
+    property <float> s: min(self.width / 362px, self.height / 150px);
+    Shape {
+        s: root.s; viewbox-width: 362; viewbox-height: 150;
+        stroke: Theme.art-stroke; fill: Theme.surface.with-alpha(0.55);
+        commands: "M14 4 H348 A10 10 0 0 1 358 14 V136 A10 10 0 0 1 348 146 H14 A10 10 0 0 1 4 136 V14 A10 10 0 0 1 14 4 Z";
+    }
+    Shape {
+        s: root.s; viewbox-width: 362; viewbox-height: 150; line: 1.4;
+        stroke: lit ? c.with-alpha(0.7) : Theme.art-detail;
+        commands: root.keys;
+    }
+}
+
+component KeypadArt inherits Rectangle {
+    in property <ArtColors> colors;
+    in property <string> keys;
+    property <bool> lit: colors.backlight-lit || colors.main-lit;
+    property <color> c: colors.backlight-lit ? colors.backlight : colors.main;
+    property <float> s: min(self.width / 150px, self.height / 150px);
+    Shape {
+        s: root.s; viewbox-width: 150; viewbox-height: 150;
+        stroke: Theme.art-stroke; fill: Theme.surface.with-alpha(0.55);
+        commands: "M6 14 C6 8 10 4 16 4 H118 C124 4 128 8 128 14 V96 L144 120 V140 C144 144 142 146 138 146 H16 C10 146 6 142 6 136 Z";
+    }
+    Shape {
+        s: root.s; viewbox-width: 150; viewbox-height: 150; line: 1.4;
+        stroke: lit ? c.with-alpha(0.7) : Theme.art-detail;
+        commands: root.keys;
+    }
+}
+
+component DockArt inherits Rectangle {
+    in property <ArtColors> colors;
+    property <float> s: min(self.width / 220px, self.height / 150px);
+    Shape {
+        s: root.s; viewbox-width: 220; viewbox-height: 150;
+        stroke: Theme.art-detail;
+        commands: "M110 112 V132 C110 140 116 144 126 144 H200";
+    }
+    Shape {
+        s: root.s; viewbox-width: 220; viewbox-height: 150;
+        stroke: Theme.art-stroke; fill: Theme.surface.with-alpha(0.55);
+        commands: "M24 84 A86 30 0 1 0 196 84 A86 30 0 1 0 24 84 Z M24 84 V70 M196 84 V70";
+    }
+    Shape {
+        s: root.s; viewbox-width: 220; viewbox-height: 150; line: colors.main-lit ? 2.2 : 2;
+        stroke: colors.main-lit ? colors.main : Theme.art-stroke;
+        commands: "M24 70 A86 30 0 1 0 196 70 A86 30 0 1 0 24 70 Z";
+    }
+    Shape {
+        s: root.s; viewbox-width: 220; viewbox-height: 150;
+        stroke: Theme.art-detail;
+        commands: "M52 66 A58 18 0 1 0 168 66 A58 18 0 1 0 52 66 Z";
+    }
+    Shape {
+        s: root.s; viewbox-width: 220; viewbox-height: 150;
+        stroke: Theme.art-stroke;
+        commands: "M95 66 A3 3 0 1 0 101 66 A3 3 0 1 0 95 66 Z M119 66 A3 3 0 1 0 125 66 A3 3 0 1 0 119 66 Z";
+    }
+}
+
+component HeadsetArt inherits Rectangle {
+    in property <ArtColors> colors;
+    property <bool> lit: colors.main-lit || colors.logo-lit;
+    property <color> c: colors.main-lit ? colors.main : colors.logo;
+    property <float> s: min(self.width / 200px, self.height / 200px);
+    Shape {
+        s: root.s; viewbox-width: 200; viewbox-height: 200;
+        stroke: Theme.art-stroke;
+        commands: "M34 118 V96 C34 52 64 22 100 22 C136 22 166 52 166 96 V118";
+    }
+    Shape {
+        s: root.s; viewbox-width: 200; viewbox-height: 200;
+        stroke: Theme.art-detail;
+        commands: "M46 104 V96 C46 62 70 36 100 36 C130 36 154 62 154 96 V104";
+    }
+    Shape {
+        s: root.s; viewbox-width: 200; viewbox-height: 200;
+        stroke: Theme.art-stroke; fill: Theme.surface.with-alpha(0.55);
+        commands: "M38 104 H42 A16 16 0 0 1 58 120 V154 A16 16 0 0 1 42 170 H38 A16 16 0 0 1 22 154 V120 A16 16 0 0 1 38 104 Z M158 104 H162 A16 16 0 0 1 178 120 V154 A16 16 0 0 1 162 170 H158 A16 16 0 0 1 142 154 V120 A16 16 0 0 1 158 104 Z";
+    }
+    Shape {
+        s: root.s; viewbox-width: 200; viewbox-height: 200; line: lit ? 2.2 : 2;
+        stroke: lit ? c : Theme.art-stroke;
+        commands: "M40 118 A9 9 0 0 1 49 127 V147 A9 9 0 0 1 31 147 V127 A9 9 0 0 1 40 118 Z M160 118 A9 9 0 0 1 169 127 V147 A9 9 0 0 1 151 147 V127 A9 9 0 0 1 160 118 Z";
+    }
+}
+
+component MatArt inherits Rectangle {
+    in property <ArtColors> colors;
+    property <float> s: min(self.width / 260px, self.height / 170px);
+    Shape {
+        s: root.s; viewbox-width: 260; viewbox-height: 170; line: colors.main-lit ? 2.2 : 2;
+        stroke: colors.main-lit ? colors.main : Theme.art-stroke;
+        fill: Theme.surface.with-alpha(colors.main-lit ? 0 : 0.55);
+        commands: "M18 18 H242 A12 12 0 0 1 254 30 V152 A12 12 0 0 1 242 164 H18 A12 12 0 0 1 6 152 V30 A12 12 0 0 1 18 18 Z";
+    }
+    Shape {
+        s: root.s; viewbox-width: 260; viewbox-height: 170;
+        stroke: Theme.art-detail;
+        commands: "M24 28 H236 A8 8 0 0 1 244 36 V146 A8 8 0 0 1 236 154 H24 A8 8 0 0 1 16 146 V36 A8 8 0 0 1 24 28 Z M200 18 V8 C200 4 204 2 210 2 H250";
+    }
+}
+
+// The device-class illustration. `kind` is the icon name (kind_icon).
+export component DeviceLineArt inherits Rectangle {
+    in property <string> kind;
+    in property <ArtColors> colors;
+    in property <string> keyboard-keys;
+    in property <string> keypad-keys;
+    accessible-role: none;
+    if kind == "mouse": MouseShapes { colors: root.colors; }
+    if kind == "keyboard": KeyboardArt { colors: root.colors; keys: root.keyboard-keys; }
+    if kind == "keypad": KeypadArt { colors: root.colors; keys: root.keypad-keys; }
+    if kind == "accessory": DockArt { colors: root.colors; }
+    if kind == "headset": HeadsetArt { colors: root.colors; }
+    if kind == "mousemat": MatArt { colors: root.colors; }
+}

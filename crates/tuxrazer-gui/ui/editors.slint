@@ -1,0 +1,612 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The binding editor dialog (BindingEditor, ComboEditor, MacroEditor,
+// GestureEditor) and the Hyprland helper. Filled from src/remap_view.rs.
+
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import { Button, Chip, Muted, Slider } from "widgets.slint";
+import { Select } from "pickers.slint";
+
+export struct ComboView {
+    slot: string,
+    label: string,
+    recording: bool,
+    note: string,
+    error: string,
+    has-keys: bool,
+    can-add: bool,
+    picker-open: bool,
+}
+
+export struct KindOption {
+    id: string,
+    label: string,
+    hint: string,
+    why: string,
+    checked: bool,
+    enabled: bool,
+}
+
+export struct KeyCap {
+    slot: string,
+    code: string,
+    short: string,
+    remove-label: string,
+}
+
+export struct StepView {
+    index: int,
+    kind: string,
+    kind-label: string,
+    desc: string,
+    ms: string,
+    text: string,
+    error: string,
+    first: bool,
+    last: bool,
+    combo: ComboView,
+}
+
+export struct GSlotView {
+    id: string,
+    title: string,
+    kind: string,
+    click: bool,
+    combo: ComboView,
+}
+
+export struct PickOption {
+    code: string,
+    label: string,
+    header: bool,
+    selected: bool,
+}
+
+export struct EditorView {
+    open: bool,
+    title: string,
+    code: string,
+    dpi-notes: bool,
+    dpi-timing: string,
+    driver-note: string,
+    kind: string,
+    error: string,
+    can-done: bool,
+    keys: ComboView,
+    macro-hint: string,
+    macro-warning: string,
+    macro-tasks: string,
+    macro-full: bool,
+    button-label: string,
+    threshold: float,
+    threshold-max: float,
+    threshold-text: string,
+    up: string,
+    down: string,
+    left: string,
+    right: string,
+    picker-query: string,
+    picker-can-add: bool,
+}
+
+export struct HyprLine {
+    key: string,
+    source: string,
+    line: string,
+}
+
+export struct HyprWarn {
+    source: string,
+    message: string,
+}
+
+export struct HyprView {
+    shown: bool,
+    file: string,
+    conf: bool,
+    all: string,
+    copied: string,
+}
+
+export global RemapEditor {
+    in property <EditorView> view;
+    in property <[KindOption]> kinds;
+    in property <[KeyCap]> keycaps;
+    in property <[StepView]> steps;
+    in property <[GSlotView]> gslots;
+    in property <[PickOption]> picker;
+    in property <HyprView> hypr;
+    in property <[HyprLine]> hypr-lines;
+    in property <[HyprWarn]> hypr-warnings;
+    in property <[string]> hypr-presets;
+    callback kind(string);
+    callback done();
+    callback cancel();
+    callback rec-toggle(string);
+    callback rec-key(string, bool, bool);
+    callback rec-blur();
+    callback key-remove(string, string);
+    callback combo-clear(string);
+    callback picker-toggle(string);
+    callback picker-query(string);
+    callback picker-choose(string);
+    callback picker-add();
+    callback step-add(string);
+    callback step-remove(int);
+    callback step-move(int, bool);
+    callback step-wait(int, string);
+    callback step-text(int, string);
+    callback gkind(string, string);
+    callback threshold(float);
+    callback hypr-format(bool);
+    callback hypr-edit(string, string);
+    callback hypr-preset(string, int);
+    callback hypr-copied(string);
+}
+
+component FieldError inherits Text {
+    wrap: word-wrap;
+    font-size: Theme.text-sm;
+    color: Theme.fail;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+    accessible-live-region: polite;
+}
+
+component TextField inherits Rectangle {
+    in property <string> label;
+    in property <string> initial;
+    in property <bool> mono;
+    in property <bool> invalid;
+    callback edited(string);
+    out property <string> value: ti.text;
+    public function select-copy() { ti.select-all(); ti.copy(); }
+    height: Theme.control-h;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: invalid ? Theme.fail : ti.has-focus ? Theme.accent : Theme.border-strong;
+    background: Theme.interactive;
+    ti := TextInput {
+        x: Theme.space-3;
+        width: parent.width - 2 * Theme.space-3;
+        single-line: true;
+        color: Theme.text;
+        font-size: mono ? Theme.text-sm : Theme.text-md;
+        font-family: mono ? "monospace" : "";
+        vertical-alignment: center;
+        accessible-role: text-input;
+        accessible-label: root.label;
+        init => { self.text = root.initial; }
+        edited => { root.edited(self.text); }
+    }
+    changed initial => { if !ti.has-focus && ti.text != root.initial { ti.text = root.initial; } }
+}
+
+// Keys of one combination: keycaps, record, clear and the key list.
+component ComboEditor inherits VerticalLayout {
+    in property <ComboView> c;
+    spacing: Theme.space-2;
+    accessible-role: groupbox;
+    accessible-label: c.label;
+    Text { text: c.label; font-size: Theme.text-md; font-weight: 600; color: Theme.text; }
+    HorizontalLayout {
+        spacing: Theme.space-2;
+        alignment: start;
+        HorizontalLayout {
+            spacing: Theme.space-1;
+            accessible-role: list;
+            accessible-label: c.label + ": current keys";
+            if !c.has-keys: Muted { text: c.recording ? "Press keys…" : "No keys yet"; font-size: Theme.text-sm; vertical-alignment: center; }
+            for k in RemapEditor.keycaps: Rectangle {
+                visible: k.slot == c.slot;
+                width: k.slot == c.slot ? kc.preferred-width : 0;
+                height: Theme.control-h-sm;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border-strong;
+                background: Theme.interactive;
+                accessible-role: list-item;
+                accessible-label: k.short;
+                kc := HorizontalLayout {
+                    padding-left: Theme.space-2;
+                    padding-right: c.recording ? Theme.space-2 : Theme.space-1;
+                    spacing: Theme.space-1;
+                    Text { text: k.short; font-size: Theme.text-sm; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                    if !c.recording: Rectangle {
+                        width: 18px;
+                        accessible-role: button;
+                        accessible-label: k.remove-label;
+                        accessible-action-default => { RemapEditor.key-remove(c.slot, k.code); }
+                        Text { text: "×"; color: Theme.text-muted; vertical-alignment: center; horizontal-alignment: center; }
+                        TouchArea { mouse-cursor: pointer; clicked => { RemapEditor.key-remove(c.slot, k.code); } }
+                    }
+                }
+            }
+        }
+        rec := Rectangle {
+            height: Theme.control-h-sm;
+            width: rt.preferred-width + 24px;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: c.recording ? Theme.accent : Theme.border-strong;
+            background: c.recording ? Theme.accent-soft : Theme.interactive;
+            accessible-role: button;
+            accessible-label: c.recording ? "Recording… press keys" : "Press keys to record";
+            accessible-description: "Activate, then hold the keys together and release them. Up to 6 keys.";
+            accessible-checkable: true;
+            accessible-checked: c.recording;
+            accessible-action-default => { fs.focus(); RemapEditor.rec-toggle(c.slot); }
+            rt := Text { text: c.recording ? "Recording… press keys" : "Press keys to record"; font-size: Theme.text-sm; font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-alignment: center; }
+            TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); RemapEditor.rec-toggle(c.slot); } }
+            fs := FocusScope {
+                focus-on-click: false;
+                // Everything is captured while recording, Tab and Escape too.
+                key-pressed(e) => {
+                    if c.recording { RemapEditor.rec-key(e.text, true, e.repeat); return accept; }
+                    if e.text == " " || e.text == "\n" { RemapEditor.rec-toggle(c.slot); return accept; }
+                    reject
+                }
+                key-released(e) => {
+                    if c.recording { RemapEditor.rec-key(e.text, false, false); return accept; }
+                    reject
+                }
+                changed has-focus => { if !self.has-focus && c.recording { RemapEditor.rec-blur(); } }
+            }
+            Rectangle {
+                x: -3px; y: -3px; width: parent.width + 6px; height: parent.height + 6px;
+                border-radius: Theme.radius + 3px;
+                border-width: fs.has-focus ? 2px : 0px;
+                border-color: Theme.focus;
+            }
+        }
+        if c.has-keys && !c.recording: Button { text: "Clear"; small: true; variant: "ghost"; label: "Clear " + c.label; clicked => { RemapEditor.combo-clear(c.slot); } }
+        Button { text: c.picker-open ? "Hide list" : "Choose from list"; small: true; variant: "ghost"; label: (c.picker-open ? "Hide list for " : "Choose from list for ") + c.label; clicked => { RemapEditor.picker-toggle(c.slot); } }
+    }
+    if c.note != "": FieldError { text: c.note; }
+    if c.error != "": FieldError { text: c.error; }
+    if c.picker-open: Rectangle {
+        background: Theme.bg;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        VerticalLayout {
+            padding: Theme.space-3;
+            spacing: Theme.space-2;
+            Text { text: "Search keys and buttons"; font-size: Theme.text-sm; color: Theme.text-muted; }
+            TextField {
+                label: "Search keys and buttons";
+                initial: RemapEditor.view.picker-query;
+                edited(t) => { RemapEditor.picker-query(t); }
+            }
+            ScrollView {
+                height: 180px;
+                accessible-role: list;
+                accessible-label: "Key or button for " + c.label;
+                VerticalLayout {
+                    for o in RemapEditor.picker: Rectangle {
+                        height: o.header ? 24px : 28px;
+                        background: o.selected ? Theme.accent-soft : ot.has-hover && !o.header ? Theme.interactive-hover : transparent;
+                        border-radius: Theme.radius-sm;
+                        accessible-role: list-item;
+                        accessible-label: o.label;
+                        accessible-item-selectable: !o.header;
+                        accessible-item-selected: o.selected;
+                        accessible-action-default => { if !o.header { RemapEditor.picker-choose(o.code); } }
+                        Text {
+                            x: o.header ? Theme.space-1 : Theme.space-3;
+                            text: o.label;
+                            font-size: o.header ? Theme.text-xs : Theme.text-md;
+                            font-weight: o.header ? 700 : 400;
+                            color: o.header ? Theme.text-muted : Theme.text;
+                            vertical-alignment: center;
+                        }
+                        ot := TouchArea { enabled: !o.header; clicked => { RemapEditor.picker-choose(o.code); } }
+                    }
+                }
+            }
+            if RemapEditor.picker.length == 0: Muted { text: "No key matches."; font-size: Theme.text-sm; }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: "Add key"; small: true; enabled: c.can-add && RemapEditor.view.picker-can-add; clicked => { RemapEditor.picker-add(); } }
+            }
+        }
+    }
+}
+
+component MacroEditor inherits VerticalLayout {
+    in property <EditorView> v;
+    spacing: Theme.space-3;
+    Muted { text: v.macro-hint; font-size: Theme.text-sm; wrap: word-wrap; }
+    if RemapEditor.steps.length == 0: Muted { text: "No steps yet. Add one below."; }
+    VerticalLayout {
+        spacing: Theme.space-2;
+        accessible-role: list;
+        accessible-label: "Macro steps";
+        for s in RemapEditor.steps: Rectangle {
+            background: Theme.bg;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: s.error != "" ? Theme.fail-line : Theme.border;
+            accessible-role: list-item;
+            accessible-label: "Step " + (s.index + 1) + ": " + s.kind-label + " " + s.desc;
+            VerticalLayout {
+                padding: Theme.space-3;
+                spacing: Theme.space-2;
+                HorizontalLayout {
+                    spacing: Theme.space-2;
+                    Text { text: (s.index + 1) + "  " + s.kind-label; font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+                    Button { text: "↑"; small: true; variant: "ghost"; label: "Move step " + (s.index + 1) + " up"; enabled: !s.first; clicked => { RemapEditor.step-move(s.index, true); } }
+                    Button { text: "↓"; small: true; variant: "ghost"; label: "Move step " + (s.index + 1) + " down"; enabled: !s.last; clicked => { RemapEditor.step-move(s.index, false); } }
+                    Button { text: "Remove"; small: true; variant: "ghost"; label: "Remove step " + (s.index + 1); clicked => { RemapEditor.step-remove(s.index); } }
+                }
+                if s.kind == "keys": ComboEditor { c: s.combo; }
+                if s.kind == "wait": HorizontalLayout {
+                    spacing: Theme.space-2;
+                    alignment: start;
+                    Text { text: "Step " + (s.index + 1) + " wait (ms)"; color: Theme.text-muted; font-size: Theme.text-sm; vertical-alignment: center; }
+                    TextField { width: 120px; label: "Step " + (s.index + 1) + " wait (ms)"; initial: s.ms; invalid: s.error != ""; edited(t) => { RemapEditor.step-wait(s.index, t); } }
+                }
+                if s.kind == "text": VerticalLayout {
+                    spacing: Theme.space-1;
+                    Text { text: "Step " + (s.index + 1) + " text"; color: Theme.text-muted; font-size: Theme.text-sm; }
+                    TextField { label: "Step " + (s.index + 1) + " text"; initial: s.text; invalid: s.error != ""; edited(t) => { RemapEditor.step-text(s.index, t); } }
+                }
+                if s.error != "" && s.kind != "keys": FieldError { text: s.error; }
+            }
+        }
+    }
+    if v.macro-warning != "": FieldError { text: v.macro-warning; }
+    if v.macro-warning == "" && v.macro-tasks != "": Muted { text: v.macro-tasks; font-size: Theme.text-sm; }
+    HorizontalLayout {
+        spacing: Theme.space-2;
+        alignment: start;
+        accessible-role: groupbox;
+        accessible-label: "Add a step";
+        Button { text: "Add keys"; small: true; enabled: !v.macro-full; clicked => { RemapEditor.step-add("keys"); } }
+        Button { text: "Add wait"; small: true; enabled: !v.macro-full; clicked => { RemapEditor.step-add("wait"); } }
+        Button { text: "Add text"; small: true; enabled: !v.macro-full; clicked => { RemapEditor.step-add("text"); } }
+        if v.macro-full: Muted { text: "Maximum of 200 steps reached."; font-size: Theme.text-sm; vertical-alignment: center; }
+    }
+}
+
+component GestureCross inherits Rectangle {
+    in property <EditorView> v;
+    width: 160px;
+    height: 160px;
+    accessible-role: none;
+    Path {
+        width: 160px; height: 160px;
+        viewbox-width: 160; viewbox-height: 160;
+        stroke: Theme.text-muted; stroke-width: 2px; stroke-line-cap: round;
+        commands: "M90 80 A10 10 0 1 0 70 80 A10 10 0 1 0 90 80 Z M80 66 V36 M72 44 L80 36 L88 44 M80 94 V124 M72 116 L80 124 L88 116 M66 80 H36 M44 72 L36 80 L44 88 M94 80 H124 M116 72 L124 80 L116 88";
+    }
+    Text { x: 0; width: 160px; y: 12px; text: v.up; font-size: 9px; color: Theme.text; horizontal-alignment: center; }
+    Text { x: 0; width: 160px; y: 134px; text: v.down; font-size: 9px; color: Theme.text; horizontal-alignment: center; }
+    Text { x: 0; width: 56px; y: 90px; text: v.left; font-size: 9px; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+    Text { x: 104px; width: 56px; y: 90px; text: v.right; font-size: 9px; color: Theme.text; horizontal-alignment: center; wrap: word-wrap; }
+}
+
+component GestureEditor inherits VerticalLayout {
+    in property <EditorView> v;
+    spacing: Theme.space-3;
+    HorizontalLayout {
+        spacing: Theme.space-4;
+        GestureCross { v: v; }
+        VerticalLayout {
+            spacing: Theme.space-2;
+            Text {
+                text: "Hold " + v.button-label + " and move the mouse. The first direction to travel the threshold distance fires once; the pointer keeps moving as usual. Releasing without a swipe runs the click action, and pressing another button cancels the gesture.";
+                wrap: word-wrap; font-size: Theme.text-sm; color: Theme.text;
+            }
+            HorizontalLayout {
+                spacing: Theme.space-3;
+                Text { text: "Threshold"; font-size: Theme.text-md; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                Slider {
+                    horizontal-stretch: 1;
+                    minimum: 10;
+                    maximum: v.threshold-max;
+                    step: 5;
+                    value: v.threshold;
+                    label: "Threshold";
+                    value-text: v.threshold-text;
+                    moved(x) => { RemapEditor.threshold(x); }
+                }
+                Text { text: v.threshold-text; font-size: Theme.text-sm; color: Theme.text-muted; vertical-alignment: center; }
+            }
+            Muted { text: "Distance in mouse counts before a swipe fires (default 50). Lower is more sensitive; raise it if gestures fire by accident."; font-size: Theme.text-sm; wrap: word-wrap; }
+        }
+    }
+    for g in RemapEditor.gslots: VerticalLayout {
+        spacing: Theme.space-2;
+        HorizontalLayout {
+            spacing: Theme.space-2;
+            alignment: start;
+            accessible-role: radio-group;
+            accessible-label: g.title;
+            Text { text: g.title; width: 130px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+            if g.click: Chip { text: "Original click"; label: g.title + ": Original click"; selected: g.kind == "original"; clicked => { RemapEditor.gkind(g.id, "original"); } }
+            Chip { text: "Keys"; label: g.title + ": Keys"; selected: g.kind == "keys"; clicked => { RemapEditor.gkind(g.id, "keys"); } }
+            Chip { text: "Nothing"; label: g.title + ": Nothing"; selected: g.kind == "nothing"; clicked => { RemapEditor.gkind(g.id, "nothing"); } }
+        }
+        if g.kind == "keys": ComboEditor { c: g.combo; }
+    }
+}
+
+// The binding editor as a modal over the window.
+export component BindingEditorDialog inherits Rectangle {
+    property <EditorView> v: RemapEditor.view;
+    background: Theme.scrim;
+    TouchArea { }
+    panel := Rectangle {
+        width: min(root.width - 2 * Theme.space-6, 760px);
+        height: min(root.height - 2 * Theme.space-6, body.preferred-height + head.preferred-height + foot.preferred-height + 2px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.surface;
+        border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000080;
+        accessible-role: groupbox;
+        accessible-label: v.title;
+        // Wraps the content so Escape reaches it from any focused control.
+        FocusScope {
+            focus-on-click: false;
+            init => { self.focus(); }
+            key-pressed(e) => {
+                if e.text == Key.Escape { RemapEditor.cancel(); return accept; }
+                reject
+            }
+        VerticalLayout {
+            head := VerticalLayout {
+                padding: Theme.space-5;
+                padding-bottom: Theme.space-2;
+                spacing: Theme.space-1;
+                Text { text: v.title; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; }
+                Muted { text: v.code + " · Changes are kept as pending until you save and apply the profile."; font-size: Theme.text-sm; wrap: word-wrap; }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                body := VerticalLayout {
+                    padding-left: Theme.space-5;
+                    padding-right: Theme.space-5;
+                    padding-bottom: Theme.space-4;
+                    spacing: Theme.space-4;
+                    if v.dpi-notes: VerticalLayout {
+                        spacing: Theme.space-2;
+                        accessible-role: groupbox;
+                        accessible-label: "About the DPI button";
+                        Text { text: v.dpi-timing; wrap: word-wrap; font-size: Theme.text-sm; color: Theme.text; }
+                        Text { text: v.driver-note; wrap: word-wrap; font-size: Theme.text-sm; color: Theme.text; }
+                    }
+                    VerticalLayout {
+                        spacing: Theme.space-2;
+                        accessible-role: radio-group;
+                        accessible-label: "Action";
+                        Text { text: "Action"; font-size: Theme.text-md; font-weight: 600; color: Theme.text; }
+                        for k in RemapEditor.kinds: Rectangle {
+                            height: kl.preferred-height;
+                            opacity: k.enabled ? 1 : 0.55;
+                            accessible-role: radio-button;
+                            accessible-label: k.label;
+                            accessible-description: k.hint + (k.why != "" ? " " + k.why : "");
+                            accessible-checkable: true;
+                            accessible-checked: k.checked;
+                            accessible-enabled: k.enabled;
+                            accessible-action-default => { if k.enabled { RemapEditor.kind(k.id); } }
+                            kl := HorizontalLayout {
+                                spacing: Theme.space-3;
+                                padding-top: Theme.space-1;
+                                padding-bottom: Theme.space-1;
+                                Rectangle {
+                                    width: 16px; height: 16px;
+                                    y: Theme.space-1;
+                                    border-radius: 8px;
+                                    border-width: 2px;
+                                    border-color: k.checked ? Theme.accent : Theme.border-strong;
+                                    Rectangle { width: 8px; height: 8px; border-radius: 4px; background: k.checked ? Theme.accent : transparent; }
+                                }
+                                VerticalLayout {
+                                    Text { text: k.label; font-weight: 600; color: Theme.text; }
+                                    Text { text: k.hint + (k.why != "" ? " " + k.why : ""); wrap: word-wrap; font-size: Theme.text-sm; color: k.why != "" ? Theme.warn : Theme.text-muted; }
+                                }
+                            }
+                            TouchArea { enabled: k.enabled; clicked => { RemapEditor.kind(k.id); } }
+                        }
+                    }
+                    if v.kind == "keys": ComboEditor { c: v.keys; }
+                    if v.kind == "macro": MacroEditor { v: v; }
+                    if v.kind == "gesture": GestureEditor { v: v; }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            foot := HorizontalLayout {
+                padding: Theme.space-4;
+                padding-left: Theme.space-5;
+                padding-right: Theme.space-5;
+                spacing: Theme.space-2;
+                if v.error != "": FieldError { text: v.error; horizontal-stretch: 1; vertical-alignment: center; }
+                if v.error == "": Rectangle { horizontal-stretch: 1; }
+                Button { text: "Cancel"; variant: "ghost"; clicked => { RemapEditor.cancel(); } }
+                Button { text: "Done"; variant: "primary"; enabled: v.can-done; clicked => { RemapEditor.done(); } }
+            }
+        }
+        }
+    }
+}
+
+// Suggested Hyprland bind lines (templates to copy; never written).
+export component HyprlandHelper inherits Rectangle {
+    property <HyprView> h: RemapEditor.hypr;
+    background: Theme.bg;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    accessible-role: groupbox;
+    accessible-label: "Hyprland shortcuts";
+    VerticalLayout {
+        padding: Theme.space-4;
+        spacing: Theme.space-3;
+        Text { text: "Hyprland shortcuts"; font-size: Theme.text-md; font-weight: 700; color: Theme.text; }
+        Muted {
+            text: "These buttons send key combinations. To make them do something, add lines like these to " + h.file + ". Edit the action after the key to taste, or pick a preset; TuxRazer does not change your configuration.";
+            font-size: Theme.text-sm;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: Theme.space-2;
+            alignment: start;
+            accessible-role: radio-group;
+            accessible-label: "Config format";
+            Text { text: "Config format"; font-size: Theme.text-sm; color: Theme.text-muted; vertical-alignment: center; }
+            Chip { text: "hyprland.lua"; selected: !h.conf; clicked => { RemapEditor.hypr-format(false); } }
+            Chip { text: "hyprland.conf"; selected: h.conf; clicked => { RemapEditor.hypr-format(true); } }
+        }
+        for w in RemapEditor.hypr-warnings: Text {
+            text: w.source + ": " + w.message;
+            wrap: word-wrap;
+            font-size: Theme.text-sm;
+            color: Theme.warn;
+        }
+        for l in RemapEditor.hypr-lines: VerticalLayout {
+            spacing: Theme.space-1;
+            Text { text: l.source; font-size: Theme.text-sm; color: Theme.text-muted; }
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                line := TextField {
+                    horizontal-stretch: 1;
+                    mono: true;
+                    label: "Line for " + l.source;
+                    initial: l.line;
+                    edited(t) => { RemapEditor.hypr-edit(l.key, t); }
+                }
+                Select {
+                    width: 200px;
+                    options: RemapEditor.hypr-presets;
+                    index: -1;
+                    placeholder: "Preset…";
+                    label: "Action preset for " + l.source;
+                    changed(i) => { RemapEditor.hypr-preset(l.key, i); }
+                }
+                Button {
+                    text: h.copied == l.key ? "Copied" : "Copy";
+                    small: true;
+                    y: (parent.height - self.height) / 2;
+                    label: "Copy line for " + l.source;
+                    clicked => { line.select-copy(); RemapEditor.hypr-copied(l.key); }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            all := TextField { width: 0px; height: 0px; opacity: 0; initial: h.all; label: ""; accessible-role: none; }
+            Button {
+                text: h.copied == "__all" ? "Copied all" : "Copy all";
+                small: true;
+                variant: "ghost";
+                clicked => { all.select-copy(); RemapEditor.hypr-copied("__all"); }
+            }
+        }
+    }
+}

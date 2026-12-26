@@ -6729,6 +6729,7 @@ dependencies = [
 name = "tuxrazer-gui"
 version = "0.1.0-rc.1"
 dependencies = [
+ "futures-util",
  "i-slint-backend-testing",
  "image",
  "slint",
@@ -6741,6 +6742,7 @@ dependencies = [
  "tuxrazer-core",
  "tuxrazer-diag",
  "tuxrazer-mock",
+ "tuxrazer-remap",
  "zbus 6.8.0",
 ]
 
