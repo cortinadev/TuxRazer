@@ -26,6 +26,7 @@ tuxrazer-openrazer.workspace = true
 tuxrazer-remap.workspace = true
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt", "macros"] }
+tokio = { workspace = true, features = ["rt", "macros", "test-util"] }
 tempfile.workspace = true
+async-trait.workspace = true
 tuxrazer-diag.workspace = true

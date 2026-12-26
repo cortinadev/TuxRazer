@@ -71,9 +71,15 @@ fn main() {
     if let Err(e) = slint::set_xdg_app_id(lifecycle::APP_ID) {
         tracing::warn!("Cannot set the app id: {e}");
     }
+    let ctrl = Controller::new(core, images, rt.handle().clone());
     let weak = ui.as_weak();
+    let c = ctrl.clone();
     activation.set(move || {
-        let _ = weak.upgrade_in_event_loop(|ui| lifecycle::raise(ui.window()));
+        let c = c.clone();
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            lifecycle::raise(ui.window());
+            c.set_window_shown(true);
+        });
     });
 
     let tray = if rt.block_on(lifecycle::sni_host_available()) {
@@ -90,9 +96,12 @@ fn main() {
     };
     if let Some(t) = &tray {
         let weak = ui.as_weak();
+        let c = ctrl.clone();
         t.on_toggle(move || {
             if let Some(ui) = weak.upgrade() {
                 lifecycle::toggle(ui.window());
+                let w = ui.window();
+                c.set_window_shown(w.is_visible() && !w.is_minimized());
             }
         });
         t.on_quit(|| {
@@ -100,14 +109,15 @@ fn main() {
         });
     }
     let action = lifecycle::close_action(tray.is_some());
+    let c = ctrl.clone();
     ui.window().on_close_requested(move || {
         if action == CloseAction::Quit {
             let _ = slint::quit_event_loop();
         }
+        c.set_window_shown(false);
         CloseRequestResponse::HideWindow
     });
 
-    let ctrl = Controller::new(core, images, rt.handle().clone());
     let _renderer = attach(&ui, &ctrl, true);
     ctrl.start();
     if let Err(e) = ui.show() {

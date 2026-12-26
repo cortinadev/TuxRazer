@@ -5,6 +5,22 @@ use crate::types::*;
 use async_trait::async_trait;
 use futures_core::stream::BoxStream;
 
+/// The DPI part of a `DeviceState`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DpiReading {
+    pub dpi: Option<Dpi>,
+    pub stages: Option<DpiStages>,
+}
+
+impl DpiReading {
+    pub fn of(s: &DeviceState) -> Self {
+        Self {
+            dpi: s.dpi,
+            stages: s.dpi_stages.clone(),
+        }
+    }
+}
+
 /// A source of devices (OpenRazer over D-Bus, mock, later maybe direct HID).
 ///
 /// Implementations must:
@@ -25,6 +41,13 @@ pub trait DeviceProvider: Send + Sync {
     async fn device_state(&self, id: &str) -> TuxResult<DeviceState>;
 
     async fn apply(&self, id: &str, change: &SettingChange) -> TuxResult<()>;
+
+    /// Only the current DPI and DPI stages, for frequent polling. The
+    /// default reads the whole state; backends should override it with
+    /// something cheaper.
+    async fn dpi_reading(&self, id: &str) -> TuxResult<DpiReading> {
+        self.device_state(id).await.map(|s| DpiReading::of(&s))
+    }
 
     /// The device's official product image URL as the backend reports it
     /// (OpenRazer: `razer.device.misc.getDeviceImage`), or `None`. A local

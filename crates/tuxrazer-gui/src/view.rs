@@ -55,6 +55,27 @@ pub fn has_any_feature(caps: &Capabilities) -> bool {
 
 /// Device tabs in order. Buttons is listed for a dock with a docked mouse,
 /// or once the remap state has loaded with inputs (or a load error).
+/// The preferred tab if the device has it, else its first.
+fn current_tab(tabs: &[Tab], preferred: Tab) -> Tab {
+    if tabs.contains(&preferred) {
+        preferred
+    } else {
+        tabs.first().copied().unwrap_or_default()
+    }
+}
+
+/// The device whose DPI is on screen (Performance tab), for the fast DPI
+/// poll; `None` when no DPI is shown.
+pub fn dpi_poll_target(state: &AppState) -> Option<String> {
+    let e = state.selected().filter(|e| e.connected)?;
+    let caps = &e.device.capabilities;
+    let shown = state.view == View::Devices
+        && caps.dpi.is_some()
+        && e.state.is_some()
+        && current_tab(&device_tabs(caps, state.buttons_tab()), state.tab) == Tab::Performance;
+    shown.then(|| e.device.id.clone())
+}
+
 pub fn device_tabs(caps: &Capabilities, buttons: bool) -> Vec<Tab> {
     let mut tabs = Vec::new();
     if has_performance(caps) {
@@ -360,11 +381,7 @@ fn device_page(state: &AppState, entry: &DeviceEntry, v: &mut ViewData) {
         }
     } else {
         let tabs = device_tabs(caps, state.buttons_tab());
-        let current = if tabs.contains(&state.tab) {
-            state.tab
-        } else {
-            tabs.first().copied().unwrap_or_default()
-        };
+        let current = current_tab(&tabs, state.tab);
         v.tabs = tabs
             .iter()
             .map(|t| TabItem {
@@ -738,6 +755,55 @@ mod tests {
         assert_eq!(&*v.body.kind, "error");
         assert_eq!(&*v.body.title, "No acknowledgement");
         assert_eq!(&*v.body.message, TIMEOUT_MESSAGE);
+    }
+
+    #[test]
+    fn dpi_poll_targets_only_dpi_on_screen() {
+        let mut s = loaded();
+        s.select(fixtures::COBRA_ID);
+        assert_eq!(dpi_poll_target(&s), None, "no state yet");
+        let mut s = with_states(s);
+        assert_eq!(dpi_poll_target(&s).as_deref(), Some(fixtures::COBRA_ID));
+        s.select_tab(Tab::Lighting);
+        assert_eq!(dpi_poll_target(&s), None);
+        s.select_tab(Tab::Performance);
+        s.set_view(View::Profiles);
+        assert_eq!(dpi_poll_target(&s), None);
+        s.set_view(View::Devices);
+        s.select(fixtures::HUNTSMAN_ID);
+        assert_eq!(dpi_poll_target(&s), None, "keyboard: no DPI");
+        s.select(fixtures::COBRA_ID);
+        s.handle_event(DeviceEvent::Removed {
+            id: fixtures::COBRA_ID.into(),
+        });
+        assert_eq!(dpi_poll_target(&s), None);
+    }
+
+    /// A DPI change from the fast poll updates the state under an unsaved
+    /// draft and keeps the draft.
+    #[test]
+    fn dpi_change_keeps_the_draft() {
+        let mut s = with_states(loaded());
+        s.select(fixtures::COBRA_ID);
+        let entry = s.entry(fixtures::COBRA_ID).unwrap().clone();
+        let caps = entry.device.capabilities.dpi.unwrap();
+        let mut st = entry.state.clone().unwrap();
+        s.forms
+            .dpi
+            .slide(Axis::X, f64::from(caps.min), &caps, st.dpi);
+        let drafted = build(&s).dpi;
+        assert!(drafted.dirty);
+        let stages = st.dpi_stages.as_mut().unwrap();
+        stages.active = stages.active % stages.stages.len() as u8 + 1;
+        st.dpi = Some(stages.stages[usize::from(stages.active) - 1]);
+        s.handle_event(DeviceEvent::StateChanged {
+            id: fixtures::COBRA_ID.into(),
+            state: st.clone(),
+        });
+        assert_eq!(s.entry(fixtures::COBRA_ID).unwrap().state, Some(st));
+        let v = build(&s).dpi;
+        assert!(v.dirty);
+        assert_eq!((v.x, v.y), (drafted.x, drafted.y));
     }
 
     #[test]

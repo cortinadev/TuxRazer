@@ -11,5 +11,5 @@ pub mod remap;
 pub mod types;
 pub mod validate;
 
-pub use provider::DeviceProvider;
+pub use provider::{DeviceProvider, DpiReading};
 pub use types::*;
