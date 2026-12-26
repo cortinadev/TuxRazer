@@ -11,11 +11,20 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Remap diagnostics, including a warning about input-remapper's permissive D-Bus policy with a hardening drop-in shown as text.
 - Docked devices: connection kind, grouping under the dock, and the paired PID (with a patched, unofficial OpenRazer).
 - Documentation: [remapping](docs/remapping.md).
+- A Hyprland shortcuts helper with two formats, Lua (`hyprland.lua`, the default) and classic `hyprland.conf`. Layout-dependent keys are suggested as `code:<evdev+8>` and AltGr is never suggested as a modifier. TuxRazer does not write config files.
 
 ### Changed
 
 - The main lighting zone is labelled "All LEDs" on multi-zone devices, and other zones it may have changed are flagged.
 - A device that does not acknowledge a command is reported as a timeout, not as disconnected.
+- Macros are limited to 900 compiled steps after text expansion (on es, accented characters count 2).
+- Deleting the applied remap profile stops remapping.
+- While a mouse is docked, its buttons are remapped on the mouse's page; the dock page links there.
+- The D-Bus hardening drop-in is defined once in diagnostics (`HARDENING_POLICY_TEMPLATE`); the packaging README mirrors it.
+
+### Fixed
+
+- The patched input-remapper (`pkgrel` 1.2) no longer loses a second press made within about 20 ms of a click.
 
 ## [0.1.0-rc.1] - 2026-12-26
 
