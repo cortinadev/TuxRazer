@@ -7,12 +7,16 @@ import {
   Notice,
   PermissionDenied,
 } from "../components/StateViews";
+import { useState } from "react";
+import type { DeviceTab } from "../lib/deviceTabs";
 import { useAppState, useStore } from "../store/context";
 
 export function DevicesView() {
   const store = useStore();
   const s = useAppState();
   const entry = s.devices.find((e) => e.device.id === s.selectedId) ?? null;
+  // The chosen tab carries over when switching devices (when the next one has it).
+  const [tab, setTab] = useState<DeviceTab>("performance");
 
   if (s.phase === "loading" && s.devices.length === 0) {
     return <LoadingCards label="Loading devices" />;
@@ -51,5 +55,5 @@ export function DevicesView() {
     );
   }
   if (!entry) return <p className="muted">Select a device.</p>;
-  return <DeviceDetail key={entry.device.id} entry={entry} />;
+  return <DeviceDetail key={entry.device.id} entry={entry} tab={tab} onTabChange={setTab} />;
 }

@@ -77,33 +77,6 @@ export function DpiCard({ deviceId, caps, dpi, stages }: Props) {
       editable={{ dirty, status, error, onApply, onRevert: revert }}
     >
       {!dpi && <p className="muted">Current DPI could not be read; choose a value to set it.</p>}
-      <NumberSlider
-        label={xyIndependent ? "X DPI" : "DPI"}
-        value={shown.x}
-        onChange={(v) => setAxis("x", v)}
-        {...sliderProps}
-      />
-      {xyIndependent && (
-        <NumberSlider
-          label="Y DPI"
-          value={shown.y}
-          onChange={(v) => setAxis("y", v)}
-          {...sliderProps}
-        />
-      )}
-      {caps.separateXy && (
-        <label className="checkbox">
-          <input
-            type="checkbox"
-            checked={locked}
-            onChange={(e) => {
-              setLocked(e.target.checked);
-              if (e.target.checked && shown.x !== shown.y) edit({ x: shown.x, y: shown.x });
-            }}
-          />
-          Lock X and Y
-        </label>
-      )}
       {stagesSupported && (
         <fieldset className="stage-chips">
           <legend>
@@ -132,6 +105,34 @@ export function DpiCard({ deviceId, caps, dpi, stages }: Props) {
             })}
           </div>
         </fieldset>
+      )}
+      <NumberSlider
+        label={xyIndependent ? "X DPI" : "DPI"}
+        value={shown.x}
+        onChange={(v) => setAxis("x", v)}
+        {...sliderProps}
+      />
+      {xyIndependent && (
+        <NumberSlider
+          label="Y DPI"
+          value={shown.y}
+          onChange={(v) => setAxis("y", v)}
+          {...sliderProps}
+        />
+      )}
+      {caps.separateXy && (
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            className="switch"
+            checked={locked}
+            onChange={(e) => {
+              setLocked(e.target.checked);
+              if (e.target.checked && shown.x !== shown.y) edit({ x: shown.x, y: shown.x });
+            }}
+          />
+          Lock X and Y
+        </label>
       )}
     </SettingCard>
   );

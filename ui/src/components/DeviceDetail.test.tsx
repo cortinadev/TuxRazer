@@ -6,7 +6,7 @@ import { MOCK_IDS, createMockApi } from "../api/mock";
 import type { Device } from "../bindings/Device";
 import { AppStore } from "../store/appStore";
 import { useAppState } from "../store/context";
-import { renderWithStore } from "../test/utils";
+import { openTab, renderWithStore } from "../test/utils";
 import { DeviceDetail } from "./DeviceDetail";
 
 function Selected({ id }: { id: string }) {
@@ -23,12 +23,17 @@ async function renderDevice(id: string, api = createMockApi()) {
 }
 
 const card = (name: string | RegExp) => screen.getByRole("region", { name });
+const tabNames = () => screen.queryAllByRole("tab").map((t) => t.textContent);
 
 describe("capability-driven rendering", () => {
   it("shows only polling + lighting for the keyboard", async () => {
     await renderDevice(MOCK_IDS.keyboard);
+    await screen.findByRole("tab", { name: "Buttons" });
+    expect(tabNames()).toEqual(["Performance", "Lighting", "Buttons"]);
     expect(card("Polling rate")).toBeInTheDocument();
+    await openTab("Lighting");
     expect(card("Lighting")).toBeInTheDocument();
+    await openTab("Performance");
     expect(screen.queryByRole("region", { name: /DPI/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "Battery" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Power" })).toBeNull();
@@ -36,6 +41,8 @@ describe("capability-driven rendering", () => {
 
   it("shows only lighting for the dock", async () => {
     await renderDevice(MOCK_IDS.dock);
+    // No performance controls: the Performance tab is hidden and Lighting is first.
+    expect(tabNames()).toEqual(["Lighting", "Buttons"]);
     expect(card("Lighting")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Polling rate" })).toBeNull();
     expect(screen.queryByRole("region", { name: /DPI/ })).toBeNull();
@@ -47,11 +54,12 @@ describe("capability-driven rendering", () => {
     expect(card("Polling rate")).toBeInTheDocument();
     expect(card("Battery")).toHaveTextContent("72%");
     expect(card("Power")).toBeInTheDocument();
-    expect(card("Lighting: All LEDs")).toBeInTheDocument();
-    expect(card("Lighting: Logo")).toBeInTheDocument();
     expect(
       within(card("Sensitivity (DPI)")).getByRole("group", { name: /Active DPI stage/ }),
     ).toBeInTheDocument();
+    await openTab("Lighting");
+    expect(card("Lighting: All LEDs")).toBeInTheDocument();
+    expect(card("Lighting: Logo")).toBeInTheDocument();
     // Logo effect is unreadable in the mock: shown as unknown, not guessed.
     expect(within(card("Lighting: Logo")).getByRole("combobox", { name: "Effect" })).toHaveValue(
       "",
@@ -175,6 +183,7 @@ describe("apply flow", () => {
   it("applies a lighting effect with its parameters", async () => {
     const user = userEvent.setup();
     const { api } = await renderDevice(MOCK_IDS.keyboard);
+    await openTab("Lighting");
     const light = card("Lighting");
     await user.selectOptions(within(light).getByRole("combobox", { name: "Effect" }), "reactive");
     fireEvent.change(within(light).getByLabelText("Color"), { target: { value: "#ff0000" } });
@@ -201,6 +210,7 @@ describe('"main" zone on devices with other zones', () => {
 
   it('labels main "All LEDs" with a hint naming the other zones', async () => {
     await renderDevice(MOCK_IDS.mouse);
+    await openTab("Lighting");
     const all = card("Lighting: All LEDs");
     expect(all).toHaveTextContent("Changes every LED on the device, including Logo.");
     expect(all).toHaveAccessibleDescription("Changes every LED on the device, including Logo.");
@@ -210,6 +220,7 @@ describe('"main" zone on devices with other zones', () => {
 
   it("keeps the plain label when main is the only zone", async () => {
     await renderDevice(MOCK_IDS.keyboard);
+    await openTab("Lighting");
     expect(card("Lighting")).not.toHaveTextContent(/every LED/);
     expect(screen.queryByRole("region", { name: /All LEDs/ })).toBeNull();
   });
@@ -218,6 +229,7 @@ describe('"main" zone on devices with other zones', () => {
     const user = userEvent.setup();
     const { api } = await renderDevice(MOCK_IDS.mouse);
     const spy = vi.spyOn(api, "applySetting");
+    await openTab("Lighting");
     const all = card("Lighting: All LEDs");
     const logo = card("Lighting: Logo");
     expect(within(logo).queryByText(note)).toBeNull();
@@ -247,6 +259,7 @@ describe('"main" zone on devices with other zones', () => {
   it("clears the flag when a refresh reports a different value for the zone", async () => {
     const user = userEvent.setup();
     const { api, store } = await renderDevice(MOCK_IDS.mouse);
+    await openTab("Lighting");
     const all = card("Lighting: All LEDs");
     const logo = card("Lighting: Logo");
     await user.selectOptions(within(all).getByRole("combobox", { name: "Effect" }), "static");
