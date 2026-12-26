@@ -17,7 +17,7 @@ Remaps apply **only when you press Save and apply**. TuxRazer adds no autoload e
 
 Open a device's page and find the **Buttons** section. It appears when TuxRazer can find the device's input nodes. Create a profile, edit buttons or keys, then press **Save and apply**.
 
-- **Mice (and docked mice):** mouse buttons only. A docked mouse is remapped through the dock's input device, because that is where its events come from.
+- **Mice (and docked mice):** mouse buttons only. A docked mouse is remapped through the dock's input device, because that is where its events come from. While a mouse is docked, set up its buttons on the mouse's page; the dock's page links there instead of showing its own Buttons section.
 - **Keyboards:** the standard keys (main block, navigation, keypad, common media keys).
 
 ## Actions
@@ -25,11 +25,13 @@ Open a device's page and find the **Buttons** section. It appears when TuxRazer 
 | Action | What it does |
 |---|---|
 | Key or combination | Send another key, mouse button or shortcut (up to 6 keys, held while the input is held). |
-| Macro | Up to 200 steps: keys or combinations, waits (1 to 10 000 ms) and text (up to 500 characters). |
+| Macro | Up to 200 steps: keys or combinations, waits (1 to 10 000 ms) and text (up to 500 characters). At most 900 compiled steps after text expansion (see below). |
 | Disabled | The input does nothing. |
 | Gesture | Hold a mouse button and swipe (see below). |
 
-**Text in macros** is expanded into key presses for your keyboard layout, detected from Hyprland or `localectl`. Only `us` and `es` are supported, and only characters that layout can type with a key, Shift or AltGr.
+**Text in macros** is expanded into key presses for your keyboard layout, detected from Hyprland or `localectl`. Only `us` and `es` are supported, and only characters that layout can type with a key, Shift or AltGr (including dead-key sequences).
+
+A macro may compile to at most **900 steps** after text expansion, because input-remapper silently drops longer chains. A key combination counts one per key, a wait counts one and each typed character counts at least one (on `es`, an accented letter counts 2: the dead key and the letter; modifiers add to the count). TuxRazer refuses to save or apply a longer macro.
 
 The UI asks for confirmation before remapping the left button and will not let you disable both the left and right buttons.
 
@@ -49,14 +51,32 @@ Gestures need the [patched input-remapper](#installing-input-remapper) with the 
 
 ### Binding gestures in Hyprland
 
-input-remapper can send keys but cannot run commands, so a gesture sends a shortcut and you bind that shortcut in your compositor. New gestures default to Super+Ctrl+arrow. The app suggests `bind =` lines to copy; it never edits your configuration. For the defaults, add to `~/.config/hypr/hyprland.conf` and change the actions as you like:
+input-remapper can send keys but cannot run commands, so a gesture sends a shortcut and you bind that shortcut in your compositor. New gestures default to Super+Ctrl+arrow.
 
-```ini
-bind = SUPER CTRL, right, workspace, e+1
-bind = SUPER CTRL, left, workspace, e-1
-bind = SUPER CTRL, up, togglespecialworkspace
-bind = SUPER CTRL, down, togglefloating
-```
+The Hyprland helper in the Buttons section suggests lines to copy, in one of two formats. **TuxRazer never writes your configuration files.**
+
+- **Lua** (`~/.config/hypr/hyprland.lua`, the default):
+
+  ```lua
+  hl.bind("SUPER + CTRL + right", hl.dsp.focus({ workspace = "e+1" }))
+  hl.bind("SUPER + CTRL + left", hl.dsp.focus({ workspace = "e-1" }))
+  hl.bind("SUPER + CTRL + up", hl.dsp.exec_cmd("your-overview-command"))
+  hl.bind("SUPER + CTRL + down", hl.dsp.window.float({ action = "toggle" }))
+  ```
+
+- **Classic** (`~/.config/hypr/hyprland.conf`):
+
+  ```ini
+  bind = SUPER CTRL, right, workspace, e+1
+  bind = SUPER CTRL, left, workspace, e-1
+  bind = SUPER CTRL, up, togglespecialworkspace
+  bind = SUPER CTRL, down, togglefloating
+  ```
+
+The actions are starting points; change them as you like, then run `hyprctl reload`.
+
+- Keys other than letters, digits and keys named the same on every layout (arrows, F keys and the like) are suggested as `code:<evdev code + 8>`, so the bind also works on non-US layouts. For example, `KEY_SEMICOLON` becomes `code:47`.
+- AltGr (Right Alt) is never suggested as a modifier. The helper shows a warning instead; use Left Alt.
 
 ## Installing input-remapper
 
@@ -66,11 +86,11 @@ For keys, combinations, macros and disabling, a stock input-remapper is enough i
 sudo pacman -S --needed base-devel python-dasbus python-pydbus
 cd packaging/input-remapper
 makepkg -s
-sudo pacman -U input-remapper-2.2.1-1.1-any.pkg.tar.zst
+sudo pacman -U input-remapper-2.2.1-1.2-any.pkg.tar.zst
 sudo systemctl enable --now input-remapper
 ```
 
-The package has the same name as the AUR `input-remapper`, so it replaces it, and a newer AUR release will supersede it (losing gestures). The service has no D-Bus activation, so it must be enabled. Then press **Check again** in the Buttons section.
+`pkgrel` 1.2 fixes a second press that was lost when it came within about 20 ms of a click (the gesture button's click action). The package has the same name as the AUR `input-remapper`, so it replaces it, and a newer AUR release will supersede it (losing gestures). The service has no D-Bus activation, so it must be enabled. Then press **Check again** in the Buttons section.
 
 On other distributions, the Diagnostics page shows the package command. Those packages have no `gesture()`.
 
@@ -86,7 +106,7 @@ input-remapper's packaged D-Bus policy lets **any local user** call its root ser
 </busconfig>
 ```
 
-Replace `YOUR_USER`, then run `sudo systemctl reload dbus`. To check it, run this as another user; it should be denied:
+The text is defined once, in TuxRazer's diagnostics (`HARDENING_POLICY_TEMPLATE`); the [packaging README](../packaging/input-remapper/README.md#hardening-the-d-bus-policy-recommended-manual) mirrors it on one line. Replace `YOUR_USER`, then run `sudo systemctl reload dbus`. To check it, run this as another user; it should be denied:
 
 ```sh
 busctl call inputremapper.Control /inputremapper/Control inputremapper.Control hello s x
@@ -99,8 +119,8 @@ busctl call inputremapper.Control /inputremapper/Control inputremapper.Control h
 - Profiles are tied to one device.
 - The config directory setting of input-remapper's service is global: another tool or user can change it. TuxRazer sets it again right before each apply.
 - TuxRazer remembers which profile is active only for the current app session.
-- Deleting the active profile does not stop the injection; press **Stop remapping** first.
-- Gesture sliders in the UI go from 10 to 300 counts.
+- Deleting the applied profile stops remapping. If stopping fails, the profile is still deleted and the error is shown.
+- The gesture threshold slider goes from 10 to 300 counts; the number field accepts up to 1000.
 - Two identical devices share a preset directory.
 
 ## Troubleshooting

@@ -18,8 +18,8 @@ and plugging it back in also releases input-remapper's grab.
 
 1. Install the two missing dependencies:
    `sudo pacman -S --needed python-dasbus python-pydbus`
-2. Install the patched package:
-   `sudo pacman -U ~/Proyectos/input-remapper-pkg/input-remapper-2.2.1-1.1-any.pkg.tar.zst`
+2. Install the patched package (1.2), from the folder that holds it:
+   `sudo pacman -U input-remapper-2.2.1-1.2-any.pkg.tar.zst`
 3. Check that the gesture task is there:
    `ls /usr/lib/python3*/site-packages/inputremapper/injection/macros/tasks/gesture.py`
    You should see one path.
@@ -27,8 +27,8 @@ and plugging it back in also releases input-remapper's grab.
    `sudo systemctl enable --now input-remapper`
 5. Check it: `systemctl is-active input-remapper` should print `active`.
 6. Optional hardening (see `packaging/input-remapper/README.md`): add the
-   `zz-input-remapper-local.conf` D-Bus policy, then `sudo systemctl reload dbus`.
-   Your user is in `wheel`, so TuxRazer keeps working.
+   `zz-tuxrazer-input-remapper.conf` D-Bus policy with your user name, then
+   `sudo systemctl reload dbus`.
 
 Don't install `input-remapper-git` from the AUR: it has no `gesture()` and replaces the
 patched package.
@@ -67,20 +67,25 @@ Any Fail: copy the check's detail and stop.
 2. Press **Save and apply**.
 3. Focus the address bar of a browser in a new tab and press the forward button.
    You should see `Hola @ñá€ ¿?` typed and then Enter pressed.
-4. Also try typing `´` and `¨` on their own: QA found that they come out as `'` and `"`
-   (a known bug).
+4. Also try typing `´` and `¨` on their own. They should come out as `´` and `¨`
+   (QA found `'` and `"`; this is fixed).
 
 ## 5. Mouse: gesture on the side button
 
-1. Add these binds to `~/.config/hypr/hyprland.conf` (or copy the lines that the
-   Hyprland helper in the Buttons section suggests), then run `hyprctl reload`:
+1. Add the suggested **Lua** binds to `~/.config/hypr/hyprland.lua` (or add the same
+   shortcuts to your own keybind setup), then run `hyprctl reload`. The Hyprland helper
+   in the Buttons section shows them once the gesture is configured (step 2). For this
+   test, the swipe-up line runs a notification in place of the helper's
+   `your-overview-command` placeholder:
 
+   ```lua
+   hl.bind("SUPER + CTRL + up", hl.dsp.exec_cmd("notify-send 'swipe up'"))
+   hl.bind("SUPER + CTRL + down", hl.dsp.window.float({ action = "toggle" }))
+   hl.bind("SUPER + CTRL + left", hl.dsp.focus({ workspace = "e-1" }))
+   hl.bind("SUPER + CTRL + right", hl.dsp.focus({ workspace = "e+1" }))
    ```
-   bind = SUPER CTRL, up, togglespecialworkspace
-   bind = SUPER CTRL, down, togglefloating
-   bind = SUPER CTRL, left, workspace, e-1
-   bind = SUPER CTRL, right, workspace, e+1
-   ```
+
+   TuxRazer never writes this file for you.
 
 2. Edit **Side button (back)**, choose **Gesture** with threshold 50. Set up to
    Super+Ctrl+Up, down to Super+Ctrl+Down, left to Super+Ctrl+Left, right to
@@ -96,8 +101,8 @@ Any Fail: copy the check's detail and stop.
 7. Hold the side button, press the left button, move and release. Nothing fires and
    there is no click.
 8. The cursor keeps moving during every gesture.
-9. Double-click the side button quickly. QA found that a second press within about
-   20 ms of the first release can be lost. Note whether you can notice that.
+9. Double-click the side button quickly. Both clicks should register (the patched
+   package 1.2 fixes a second press being lost within about 20 ms of a click).
 
 ## 6. Keyboard: Caps Lock to Esc
 
@@ -118,18 +123,16 @@ Any Fail: copy the check's detail and stop.
 4. Run `systemctl is-active input-remapper`. It should still print `active`: Stop ends
    the remapping, not the service.
 
-## 8. Known issues to watch (from QA round 2)
+## 8. Fixes from QA round 2 to confirm
 
-- **Mouse Dock Pro page:** it also shows a Buttons section, because the dock and the
-  Cobra share the same input nodes. Applying a profile there replaces the Cobra's
-  profile. Don't use it during this test.
-- **Deleting an applied profile:** this doesn't stop the remapping in input-remapper.
-  Press Stop first.
-- **Hyprland binds on es:** binds the helper suggests for `KEY_SEMICOLON`, `KEY_MINUS`,
-  `KEY_SLASH` and `KEY_APOSTROPHE` won't fire on `es`. Prefer letters, arrows and
-  F13–F24.
-- **Long macros:** a macro longer than about 980 keystrokes is accepted by TuxRazer, but
-  input-remapper silently drops it.
+- **Mouse Dock Pro page:** with the Cobra docked, it shows no editable Buttons section,
+  only a link to the Cobra's page.
+- **Deleting an applied profile:** remapping stops. Try it with a throwaway profile.
+- **Hyprland binds on es:** for keys such as `KEY_SEMICOLON`, `KEY_MINUS`, `KEY_SLASH`
+  and `KEY_APOSTROPHE` the helper suggests `code:NN`, which should fire on `es`. Right
+  Alt (AltGr) gets a warning and no bind.
+- **Long macros:** a macro over 900 compiled steps is refused when you save (on es,
+  an accented letter counts 2).
 
 ## 9. Recovery
 
