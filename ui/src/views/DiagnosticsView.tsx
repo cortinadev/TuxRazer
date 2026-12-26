@@ -6,6 +6,7 @@ import type { DiagnosticReport } from "../bindings/DiagnosticReport";
 import type { Distro } from "../bindings/Distro";
 import type { FixHint } from "../bindings/FixHint";
 import { CheckIcon, CrossIcon, SkipIcon, WarnIcon } from "../components/icons";
+import { ImagePrefsSetting } from "../components/ProductImage";
 import { ErrorNotice, Skeleton } from "../components/StateViews";
 import { formatTimestamp } from "../lib/format";
 import { useApi, useAppState } from "../store/context";
@@ -96,6 +97,8 @@ export function DiagnosticsView() {
           </>
         )}
       </dl>
+
+      <ImagePrefsSetting />
 
       {error && <ErrorNotice error={error} onRetry={() => void run()} />}
       {!report && !error && (

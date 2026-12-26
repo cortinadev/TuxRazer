@@ -20,6 +20,7 @@ import { PollRateCard } from "./cards/PollRateCard";
 import { PowerCard } from "./cards/PowerCard";
 import { DeviceArt, hasDeviceArt, type ZoneColors } from "./art/DeviceArt";
 import { GaugeIcon, PointerIcon, SunIcon } from "./icons";
+import { DeviceHero, ImagePrompt } from "./ProductImage";
 import { ButtonsSection } from "./remap/ButtonsSection";
 import { ErrorNotice, LoadingCards, Notice, PermissionDenied } from "./StateViews";
 import { TabPanel, Tabs, type TabItem } from "./ui/Tabs";
@@ -300,12 +301,9 @@ export function DeviceDetail({
             </p>
           )}
         </div>
-        {hasDeviceArt(device.kind) && (
-          <div className="device-hero">
-            <DeviceArt kind={device.kind} zoneColors={zoneColorsOf(lighting)} />
-          </div>
-        )}
+        <DeviceHero device={device} zoneColors={zoneColorsOf(lighting)} />
       </header>
+      <ImagePrompt deviceId={device.id} />
       <div className="device-body">
         <div inert={!connected} className={connected ? undefined : "dimmed"}>
           {body}
