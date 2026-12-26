@@ -28,6 +28,8 @@ export function createTauriApi(): TuxApi {
     },
     applyProfile: (profileId, deviceId) => call(Commands.applyProfile, { profileId, deviceId }),
     profileFromDevice: (deviceId, name) => call(Commands.profileFromDevice, { deviceId, name }),
+    lightingPrefs: (deviceId) => call(Commands.lightingPrefs, { deviceId }),
+    saveLightingPrefs: (deviceId, prefs) => call(Commands.saveLightingPrefs, { deviceId, prefs }),
     remapStatus: () => call(Commands.remapStatus),
     deviceRemapState: (deviceId) => call(Commands.deviceRemapState, { deviceId }),
     listRemapProfiles: (deviceId) => call(Commands.listRemapProfiles, { deviceId }),

@@ -6,6 +6,7 @@ import type { ApplyReport } from "../bindings/ApplyReport";
 import type { BackendStatus } from "../bindings/BackendStatus";
 import type { Device } from "../bindings/Device";
 import type { DeviceEvent } from "../bindings/DeviceEvent";
+import type { DeviceLightingPrefs } from "../bindings/DeviceLightingPrefs";
 import type { DeviceRemapState } from "../bindings/DeviceRemapState";
 import type { DeviceState } from "../bindings/DeviceState";
 import type { DiagnosticCheck } from "../bindings/DiagnosticCheck";
@@ -20,6 +21,7 @@ import type { SettingChange } from "../bindings/SettingChange";
 import type { ZoneState } from "../bindings/ZoneState";
 import { zonesCoveredByMain } from "../lib/capabilities";
 import { keyLabel } from "../lib/evdev";
+import { followsMain, lightingPrefsProblem, ownZoneConfig, planApply } from "../lib/lighting";
 import { profileIssues } from "../lib/remap";
 import { TuxApiError } from "./errors";
 import type { TuxApi } from "./types";
@@ -583,6 +585,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     Object.entries(states).map(([id, s]) => [id, clone(s.lighting)]),
   );
   const profiles = new Map(seedProfiles(now().toISOString()).map((p) => [p.id, p]));
+  /** Stand-in for `$XDG_CONFIG_HOME/tuxrazer/lighting.json`. */
+  const lightingPrefs = new Map<string, DeviceLightingPrefs>();
   const listeners = new Set<(e: DeviceEvent) => void>();
   const flags: MockFlags = {
     daemonDown: false,
@@ -863,13 +867,16 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         requireAccess();
         const profile = profiles.get(profileId);
         if (!profile) throw new TuxApiError("notFound", "Profile not found.");
-        connectedDevice(deviceId);
-        const report: ApplyReport = { applied: [], unchanged: [], failed: [] };
-        for (const change of profile.settings) {
-          if (changeMatchesState(getState(deviceId), change)) {
-            report.unchanged.push(change);
-            continue;
-          }
+        const device = connectedDevice(deviceId);
+        const current = getState(deviceId);
+        // Same order as the backend: All LEDs first, then the zones it covers.
+        const plan = planApply(
+          device.capabilities,
+          profile.settings.filter((c) => !changeMatchesState(current, c)),
+          profile.settings.filter((c) => changeMatchesState(current, c)),
+        );
+        const report: ApplyReport = { applied: [], unchanged: plan.same, failed: [] };
+        for (const change of plan.write) {
           try {
             writeSetting(deviceId, change);
             report.applied.push(change);
@@ -893,10 +900,20 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (s.dpi) settings.push({ kind: "dpi", dpi: s.dpi });
         if (s.dpiStages) settings.push({ kind: "dpiStages", stages: s.dpiStages });
         if (s.pollRate !== null) settings.push({ kind: "pollRate", hz: s.pollRate });
-        for (const z of s.lighting) {
-          if (z.effect) settings.push({ kind: "effect", zone: z.zone, effect: z.effect });
+        // Covered zones as the backend captures them: a custom zone with its
+        // own configuration, a zone following All LEDs with what it shows.
+        const covered = zonesCoveredByMain(device.capabilities);
+        const prefs = lightingPrefs.get(deviceId) ?? { zones: [] };
+        for (const reported of s.lighting) {
+          let z: { effect: Effect | null; brightness: number | null } = reported;
+          if (covered.includes(reported.zone)) {
+            z = followsMain(prefs, reported.zone)
+              ? (physical[deviceId]?.find((p) => p.zone === reported.zone) ?? reported)
+              : ownZoneConfig(prefs, reported.zone, reported);
+          }
+          if (z.effect) settings.push({ kind: "effect", zone: reported.zone, effect: z.effect });
           if (z.brightness !== null)
-            settings.push({ kind: "brightness", zone: z.zone, value: z.brightness });
+            settings.push({ kind: "brightness", zone: reported.zone, value: z.brightness });
         }
         if (s.idleTime !== null) settings.push({ kind: "idleTime", seconds: s.idleTime });
         if (s.lowBatteryThreshold !== null)
@@ -913,6 +930,22 @@ export function createMockApi(options: MockOptions = {}): MockApi {
           createdAt: stamp,
           updatedAt: stamp,
         } satisfies Profile;
+      }),
+    lightingPrefs: (deviceId) =>
+      run(() => {
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(deviceId))
+          throw new TuxApiError("invalid", "Device id is not valid.");
+        return clone(lightingPrefs.get(deviceId) ?? { zones: [] });
+      }),
+    saveLightingPrefs: (deviceId, prefs) =>
+      run(() => {
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(deviceId))
+          throw new TuxApiError("invalid", "Device id is not valid.");
+        const problem = lightingPrefsProblem(prefs);
+        if (problem) throw new TuxApiError("invalid", problem);
+        if (prefs.zones.length === 0) lightingPrefs.delete(deviceId);
+        else lightingPrefs.set(deviceId, clone(prefs));
+        return clone(prefs);
       }),
     remapStatus: () => run(remapStatus),
     deviceRemapState: (deviceId) => run(() => remapDeviceState(deviceId)),
