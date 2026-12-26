@@ -31,4 +31,11 @@ tuxrazer-mock = { path = "crates/tuxrazer-mock" }
 tuxrazer-openrazer = { path = "crates/tuxrazer-openrazer" }
 tuxrazer-remap = { path = "crates/tuxrazer-remap" }
 # D-Bus (session bus, tokio executor). Used by tuxrazer-diag and tuxrazer-openrazer.
+# Opt-in product image download (src-tauri/src/images.rs): blocking HTTPS
+# with rustls on the ring provider (no aws-lc C build), Mozilla roots, no
+# gzip or cookies.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+sha2 = "0.11"
+base64 = "0.23"
 zbus = { version = "6", default-features = false, features = ["tokio"] }

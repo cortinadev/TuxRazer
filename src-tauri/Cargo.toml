@@ -26,6 +26,11 @@ futures-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 zbus = { workspace = true, features = ["proxy"] }
+ureq.workspace = true
+rustls.workspace = true
+sha2.workspace = true
+base64.workspace = true
+dirs.workspace = true
 tuxrazer-core.workspace = true
 tuxrazer-diag.workspace = true
 tuxrazer-mock.workspace = true
