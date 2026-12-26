@@ -82,7 +82,7 @@ cargo build --release -p tuxrazer-gui              # release binary: target/rele
 ## 6. Other ways to get it
 
 - **Arch PKGBUILD:** `packaging/arch/PKGBUILD` builds from the git tag `v0.1.0-rc.1`. It depends on the libraries Slint needs (`fontconfig`, `freetype2`, `libxkbcommon`, `wayland`, `libglvnd`, the X11 client libraries) and lists `openrazer-daemon` as optional. Build it with `cd packaging/arch && makepkg -si`. That tag predates docked devices, remapping and the native UI, so the PKGBUILD needs a newer tag before it builds.
-- **CI artifacts:** the `arch-package` job of the CI workflow builds the PKGBUILD from the tested commit and uploads `tuxrazer-arch-package` on every PR and push to `main`. Download it from the workflow run in GitHub Actions. It is an unsigned development build. There are no `.deb` or AppImage builds; see the [roadmap](roadmap.md).
+- **CI artifacts:** the `Package` workflow builds the PKGBUILD from the tested commit and uploads `tuxrazer-arch-package` on every push to `main` (and on PRs that touch packaging). Download it from the workflow run in GitHub Actions. It is an unsigned development build. There are no `.deb` or AppImage builds; see the [roadmap](roadmap.md).
 
 ## 7. Tray note
 

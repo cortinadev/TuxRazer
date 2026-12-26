@@ -55,49 +55,6 @@ jobs:
           key: arch
       - run: cargo test --workspace --locked
 
-  # Builds the release package from this commit with packaging/arch/PKGBUILD
-  # (tests run in the jobs above, so --nocheck). makepkg refuses to run as
-  # root, hence the unprivileged user.
-  arch-package:
-    runs-on: ubuntu-24.04
-    container: archlinux:latest
-    steps:
-      - name: Install toolchain and runtime libraries
-        run: |
-          pacman -Syu --noconfirm --needed git base-devel rust \
-            fontconfig freetype2 libxkbcommon wayland libglvnd \
-            libx11 libxcursor libxi libxrandr
-      - uses: actions/checkout@v4
-      - name: Point the PKGBUILD at this commit
-        run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          git branch -f ci-package HEAD
-          mkdir -p /tmp/pkg
-          sed "s|^source=.*|source=(\"\$pkgname::git+file://$GITHUB_WORKSPACE#branch=ci-package\")|" \
-            packaging/arch/PKGBUILD > /tmp/pkg/PKGBUILD
-          useradd -m builder
-          chown -R builder /tmp/pkg
-      - name: makepkg
-        working-directory: /tmp/pkg
-        run: su builder -c "git config --global --add safe.directory '*' && makepkg --nocheck --noconfirm"
-      - name: Check the package contents
-        working-directory: /tmp/pkg
-        run: |
-          pkg=$(ls tuxrazer-*.pkg.tar.zst)
-          bsdtar -tf "$pkg" | sort
-          for f in usr/bin/tuxrazer \
-                   usr/share/applications/io.github.cortinadev.TuxRazer.desktop \
-                   usr/share/metainfo/io.github.cortinadev.TuxRazer.metainfo.xml \
-                   usr/share/icons/hicolor/scalable/apps/io.github.cortinadev.TuxRazer.svg; do
-            bsdtar -tf "$pkg" "$f" >/dev/null
-          done
-          ls -l "$pkg"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tuxrazer-arch-package
-          path: /tmp/pkg/tuxrazer-*.pkg.tar.zst
-          if-no-files-found: error
-
   cargo-deny:
     runs-on: ubuntu-24.04
     # Advisory until the dependency tree settles.

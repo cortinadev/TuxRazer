@@ -54,8 +54,9 @@ A read-only hardware check (plus reversible writes and a daemon restart watch, o
 |---|---|
 | `rust` | fmt, clippy (`-D warnings`), `cargo test --workspace` on Ubuntu 24.04 |
 | `arch` | `cargo test --workspace` in an `archlinux` container |
-| `arch-package` | `makepkg` of `packaging/arch/PKGBUILD` from the tested commit, uploads `tuxrazer-arch-package` |
 | `cargo-deny` | Licence and advisory check with `packaging/deny.toml`; advisory (`continue-on-error`) |
+
+`.github/workflows/package.yml` (`arch-package`) runs `makepkg` on `packaging/arch/PKGBUILD` from the tested commit and uploads `tuxrazer-arch-package`. It runs on pushes to `main`, on demand, and on pull requests that touch packaging, `assets/`, `Cargo.toml` or `Cargo.lock`.
 
 ## Workflow
 
