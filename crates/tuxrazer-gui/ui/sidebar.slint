@@ -81,6 +81,10 @@ component DeviceItem inherits Rectangle {
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); root.clicked(); } }
     fs := FocusScope {
+        // The TouchArea underneath handles clicks and focuses explicitly; with the
+        // default focus-on-click this scope (drawn on top) would swallow the
+        // first press, so every control needed two clicks.
+        focus-on-click: false;
         key-pressed(e) => {
             if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
             reject
