@@ -72,7 +72,9 @@ impl IrConfigDir {
     }
 
     pub fn preset_dir(&self, group_name: &str) -> PathBuf {
-        self.dir.join("presets").join(sanitize_component(group_name))
+        self.dir
+            .join("presets")
+            .join(sanitize_component(group_name))
     }
 
     pub fn preset_path(&self, group_name: &str, preset: &str) -> PathBuf {
@@ -142,16 +144,21 @@ mod tests {
         let v: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["version"], "2.2.1");
         assert!(v["autoload"].as_object().unwrap().is_empty());
-        fs::write(&path, r#"{"version":"2.0.0","autoload":{"X":"y"},"mine":1}"#).unwrap();
+        fs::write(
+            &path,
+            r#"{"version":"2.0.0","autoload":{"X":"y"},"mine":1}"#,
+        )
+        .unwrap();
         c.ensure_config(Some("2.2.1")).unwrap();
         let v: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(v["autoload"]["X"], "y");
         assert_eq!(v["mine"], 1);
-        let p = c
-            .write_preset("Razer: Dock", "TuxRazer - A", "[]")
-            .unwrap();
+        let p = c.write_preset("Razer: Dock", "TuxRazer - A", "[]").unwrap();
         assert!(p.ends_with("presets/Razer_ Dock/TuxRazer - A.json"));
         use std::os::unix::fs::PermissionsExt;
-        assert_eq!(fs::metadata(&p).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(&p).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
     }
 }

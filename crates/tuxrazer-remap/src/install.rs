@@ -124,7 +124,9 @@ mod tests {
     fn detection() {
         let d = tempfile::tempdir().unwrap();
         assert_eq!(detect(d.path(), None), Install::default());
-        let pkg = d.path().join("usr/lib/python3.14/site-packages/inputremapper");
+        let pkg = d
+            .path()
+            .join("usr/lib/python3.14/site-packages/inputremapper");
         fs::create_dir_all(pkg.join("injection/macros/tasks")).unwrap();
         fs::write(
             pkg.join("installation_info.py"),
@@ -143,7 +145,11 @@ mod tests {
             .path()
             .join("usr/lib/python3.14/site-packages/input_remapper-2.2.1.dist-info");
         fs::create_dir_all(&meta).unwrap();
-        fs::write(meta.join("METADATA"), "Name: input-remapper\nVersion: 2.2.1\n").unwrap();
+        fs::write(
+            meta.join("METADATA"),
+            "Name: input-remapper\nVersion: 2.2.1\n",
+        )
+        .unwrap();
         assert_eq!(detect(d.path(), None).version.as_deref(), Some("2.2.1"));
     }
 

@@ -66,9 +66,7 @@ fn check_action(action: &RemapAction) -> TuxResult<()> {
         RemapAction::Disable => Ok(()),
         RemapAction::Macro { steps } => {
             if steps.is_empty() || steps.len() > MAX_MACRO_STEPS {
-                return Err(invalid(format!(
-                    "A macro needs 1–{MAX_MACRO_STEPS} steps"
-                )));
+                return Err(invalid(format!("A macro needs 1–{MAX_MACRO_STEPS} steps")));
             }
             for s in steps {
                 match s {
@@ -144,10 +142,7 @@ pub fn validate_profile(p: &RemapProfile, inputs: &[RemapInput]) -> TuxResult<()
     check_profile(p)?;
     for b in &p.bindings {
         let Some(input) = inputs.iter().find(|i| i.code == b.input) else {
-            return Err(invalid(format!(
-                "This device has no input '{}'",
-                b.input
-            )));
+            return Err(invalid(format!("This device has no input '{}'", b.input)));
         };
         if matches!(b.action, RemapAction::Gesture { .. }) && !input.gesture_capable {
             return Err(invalid(format!(

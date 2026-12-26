@@ -212,7 +212,11 @@ impl FakeSys {
             {
                 fs::write(hid.join("device_serial"), format!("{s}\n")).unwrap();
             }
-            symlink(&hid, self.root().join("sys/bus/hid/devices").join(&hid_name)).unwrap();
+            symlink(
+                &hid,
+                self.root().join("sys/bus/hid/devices").join(&hid_name),
+            )
+            .unwrap();
             self.add_node_at(&hid.join("input").join(node.input), node);
         }
         usb
@@ -250,7 +254,11 @@ impl FakeSys {
         let ev_dir = input_dir.join(node.event);
         fs::create_dir_all(&ev_dir).unwrap();
         symlink("..", ev_dir.join("device")).unwrap();
-        symlink(&ev_dir, self.root().join("sys/class/input").join(node.event)).unwrap();
+        symlink(
+            &ev_dir,
+            self.root().join("sys/class/input").join(node.event),
+        )
+        .unwrap();
     }
 
     /// The machine the bitmaps came from: dock on 1-2, Huntsman on 1-1,
@@ -258,7 +266,12 @@ impl FakeSys {
     pub fn desk() -> Self {
         let mut s = Self::new();
         s.add_usb("1-2", ("1532", "00a4"), &dock_nodes("2"), Some(DOCK_ID));
-        s.add_usb("1-1", ("1532", "026b"), &huntsman_nodes(), Some(HUNTSMAN_ID));
+        s.add_usb(
+            "1-1",
+            ("1532", "026b"),
+            &huntsman_nodes(),
+            Some(HUNTSMAN_ID),
+        );
         s.add_platform(&Node {
             event: "event0",
             input: "input0",
@@ -288,7 +301,12 @@ fn device(id: &str, name: &str, kind: DeviceKind, pid: u16) -> Device {
 /// The OpenRazer view of the desk: dock, docked Cobra (paired PID 00B0
 /// after `link_docked`), Huntsman.
 pub fn devices() -> Vec<Device> {
-    let dock = device(DOCK_ID, "Razer Mouse Dock Pro", DeviceKind::Accessory, 0x00a4);
+    let dock = device(
+        DOCK_ID,
+        "Razer Mouse Dock Pro",
+        DeviceKind::Accessory,
+        0x00a4,
+    );
     let mut cobra = device(
         COBRA_ID,
         "Razer Cobra HyperSpeed (Docked)",

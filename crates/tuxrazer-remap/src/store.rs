@@ -23,9 +23,7 @@ pub fn migrate(mut doc: Value) -> TuxResult<Value> {
     let version = doc
         .get("schemaVersion")
         .and_then(Value::as_u64)
-        .ok_or_else(|| {
-            TuxError::new(ErrorKind::Invalid, "Remap profile has no schemaVersion")
-        })?;
+        .ok_or_else(|| TuxError::new(ErrorKind::Invalid, "Remap profile has no schemaVersion"))?;
     if version > u64::from(REMAP_SCHEMA_VERSION) {
         return Err(TuxError::new(
             ErrorKind::Unsupported,

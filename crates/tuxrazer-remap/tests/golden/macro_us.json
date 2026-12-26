@@ -1,0 +1,30 @@
+[
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 88,
+        "origin_hash": "653e0223687d427e268fc715b695ee61"
+      }
+    ],
+    "target_uinput": "keyboard",
+    "output_symbol": "key(KEY_A).modify(KEY_LEFTSHIFT, key(KEY_2)).modify(KEY_LEFTSHIFT, key(KEY_B)).modify(KEY_LEFTSHIFT, key(KEY_SEMICOLON))",
+    "name": "TuxRazer: F12",
+    "mapping_type": "key_macro",
+    "macro_key_sleep_ms": 10
+  },
+  {
+    "input_combination": [
+      {
+        "type": 1,
+        "code": 88,
+        "origin_hash": "e69de12eb433872ddba50ee805f003e8"
+      }
+    ],
+    "target_uinput": "keyboard",
+    "output_symbol": "key(KEY_A).modify(KEY_LEFTSHIFT, key(KEY_2)).modify(KEY_LEFTSHIFT, key(KEY_B)).modify(KEY_LEFTSHIFT, key(KEY_SEMICOLON))",
+    "name": "TuxRazer: F12 #2",
+    "mapping_type": "key_macro",
+    "macro_key_sleep_ms": 10
+  }
+]

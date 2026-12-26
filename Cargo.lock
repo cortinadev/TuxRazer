@@ -3539,6 +3539,7 @@ name = "tuxrazer-remap"
 version = "0.1.0-rc.1"
 dependencies = [
  "dirs",
+ "futures-util",
  "md-5",
  "serde",
  "serde_json",

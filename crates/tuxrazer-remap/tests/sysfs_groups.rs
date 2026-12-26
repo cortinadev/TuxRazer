@@ -23,17 +23,47 @@ fn nodes_and_hashes() {
     // Sorted by /dev/input path, as input-remapper discovers them.
     assert_eq!(
         events,
-        ["event0", "event11", "event17", "event2", "event21", "event5", "event6", "event7"]
+        [
+            "event0", "event11", "event17", "event2", "event21", "event5", "event6", "event7"
+        ]
     );
     let get = |e: &str| nodes.iter().find(|n| n.event == e).unwrap();
     let golden = [
-        ("event2", "cbb4f6ae5dc1d4fe0b0ddcdeba4af92d", NodeType::Mouse),
-        ("event21", "1bf455d433c1ed61829a0a93fda14fbc", NodeType::Mouse),
-        ("event6", "6c20fc3779c40c8061a7ee17f4416144", NodeType::Keyboard),
-        ("event7", "e69de12eb433872ddba50ee805f003e8", NodeType::Keyboard),
-        ("event17", "653e0223687d427e268fc715b695ee61", NodeType::Keyboard),
-        ("event5", "910f9141d5ec0692e851153cbc43d31d", NodeType::Mouse),
-        ("event11", "0137de46f2c93e45756de16fa139e863", NodeType::Unknown),
+        (
+            "event2",
+            "cbb4f6ae5dc1d4fe0b0ddcdeba4af92d",
+            NodeType::Mouse,
+        ),
+        (
+            "event21",
+            "1bf455d433c1ed61829a0a93fda14fbc",
+            NodeType::Mouse,
+        ),
+        (
+            "event6",
+            "6c20fc3779c40c8061a7ee17f4416144",
+            NodeType::Keyboard,
+        ),
+        (
+            "event7",
+            "e69de12eb433872ddba50ee805f003e8",
+            NodeType::Keyboard,
+        ),
+        (
+            "event17",
+            "653e0223687d427e268fc715b695ee61",
+            NodeType::Keyboard,
+        ),
+        (
+            "event5",
+            "910f9141d5ec0692e851153cbc43d31d",
+            NodeType::Mouse,
+        ),
+        (
+            "event11",
+            "0137de46f2c93e45756de16fa139e863",
+            NodeType::Unknown,
+        ),
     ];
     for (e, hash, ty) in golden {
         assert_eq!(get(e).device_hash(), hash, "{e}");
@@ -112,7 +142,13 @@ fn docked_cobra_uses_the_dock_nodes() {
     let codes: Vec<&str> = n.inputs.iter().map(|i| i.code.as_str()).collect();
     assert_eq!(
         codes,
-        ["BTN_LEFT", "BTN_RIGHT", "BTN_MIDDLE", "BTN_SIDE", "BTN_EXTRA"]
+        [
+            "BTN_LEFT",
+            "BTN_RIGHT",
+            "BTN_MIDDLE",
+            "BTN_SIDE",
+            "BTN_EXTRA"
+        ]
     );
     assert!(n.inputs.iter().all(|i| i.kind == InputKind::MouseButton));
     let gesture: Vec<bool> = n.inputs.iter().map(|i| i.gesture_capable).collect();
@@ -144,7 +180,14 @@ fn keyboard_exposes_standard_keys_only() {
     assert!(n.inputs.iter().all(|i| i.kind == InputKind::Key));
     assert!(n.inputs.iter().all(|i| !i.gesture_capable));
     let has = |c: &str| n.inputs.iter().any(|i| i.code == c);
-    for k in ["KEY_ESC", "KEY_A", "KEY_CAPSLOCK", "KEY_102ND", "KEY_RIGHTALT", "KEY_DELETE"] {
+    for k in [
+        "KEY_ESC",
+        "KEY_A",
+        "KEY_CAPSLOCK",
+        "KEY_102ND",
+        "KEY_RIGHTALT",
+        "KEY_DELETE",
+    ] {
         assert!(has(k), "{k}");
     }
     for k in ["BTN_LEFT", "KEY_F13", "KEY_MACRO1", "KEY_POWER"] {

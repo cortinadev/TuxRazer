@@ -265,7 +265,11 @@ mod tests {
     fn combos_in_macros_nest() {
         assert_eq!(combo_macro(&["KEY_A".into()]), "key(KEY_A)");
         assert_eq!(
-            combo_macro(&["KEY_LEFTCTRL".into(), "KEY_LEFTSHIFT".into(), "KEY_T".into()]),
+            combo_macro(&[
+                "KEY_LEFTCTRL".into(),
+                "KEY_LEFTSHIFT".into(),
+                "KEY_T".into()
+            ]),
             "modify(KEY_LEFTCTRL, modify(KEY_LEFTSHIFT, key(KEY_T)))"
         );
     }

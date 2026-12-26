@@ -52,8 +52,11 @@ fn blocking_err(e: tokio::task::JoinError) -> TuxError {
 }
 
 fn not_installed() -> TuxError {
-    TuxError::new(ErrorKind::BackendUnavailable, "input-remapper is not installed")
-        .with_detail(INSTALL_HINT)
+    TuxError::new(
+        ErrorKind::BackendUnavailable,
+        "input-remapper is not installed",
+    )
+    .with_detail(INSTALL_HINT)
 }
 
 impl Default for RemapService {
@@ -140,7 +143,11 @@ impl RemapService {
         }
     }
 
-    pub async fn device_state(&self, device: &Device, all: &[Device]) -> TuxResult<DeviceRemapState> {
+    pub async fn device_state(
+        &self,
+        device: &Device,
+        all: &[Device],
+    ) -> TuxResult<DeviceRemapState> {
         let nodes = self.nodes(device, all).await?;
         let group = nodes.as_ref().map(|n| n.group.key.clone());
         let injection_state = match &group {
@@ -305,10 +312,7 @@ impl RemapService {
     /// Stops input-remapper's injection for the device's group.
     pub async fn stop(&self, device: &Device, all: &[Device]) -> TuxResult<DeviceRemapState> {
         let nodes = self.nodes(device, all).await?.ok_or_else(|| {
-            TuxError::new(
-                ErrorKind::NotFound,
-                "Cannot find this device's input nodes",
-            )
+            TuxError::new(ErrorKind::NotFound, "Cannot find this device's input nodes")
         })?;
         self.cfg.client.stop_injecting(&nodes.group.key).await?;
         self.active().remove(&device.id);

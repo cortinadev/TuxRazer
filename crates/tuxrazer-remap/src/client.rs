@@ -21,7 +21,8 @@ pub const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// dasbus timeout is 10 s.
 pub const START_TIMEOUT: Duration = Duration::from_secs(12);
 
-pub const START_HINT: &str = "Start input-remapper's service: sudo systemctl enable --now input-remapper";
+pub const START_HINT: &str =
+    "Start input-remapper's service: sudo systemctl enable --now input-remapper";
 
 /// Injector states (`injection/injector.py`).
 pub const STATE_RUNNING: &str = "RUNNING";
@@ -33,6 +34,8 @@ pub struct ControlClient {
     /// `None` = the system bus.
     address: Option<String>,
     conn: Mutex<Option<Connection>>,
+    call_timeout: Duration,
+    start_timeout: Duration,
 }
 
 fn unavailable(msg: &str) -> TuxError {
@@ -47,9 +50,19 @@ fn timeout_err(method: &str) -> TuxError {
 }
 
 fn map_err(method: &str, e: &zbus::Error) -> TuxError {
-    if let zbus::Error::MethodError(name, desc, _) = e {
-        let n = name.as_str();
-        let desc = desc.clone().unwrap_or_default();
+    use zbus::DBusError;
+    let named = match e {
+        zbus::Error::MethodError(name, desc, _) => {
+            Some((name.as_str().to_owned(), desc.clone().unwrap_or_default()))
+        }
+        zbus::Error::FDO(fdo) => Some((
+            fdo.name().as_str().to_owned(),
+            fdo.description().unwrap_or_default().to_owned(),
+        )),
+        _ => None,
+    };
+    if let Some((n, desc)) = named {
+        let n = n.as_str();
         return match n {
             "org.freedesktop.DBus.Error.ServiceUnknown"
             | "org.freedesktop.DBus.Error.NameHasNoOwner"
@@ -99,6 +112,8 @@ impl ControlClient {
         Self {
             address: None,
             conn: Mutex::new(None),
+            call_timeout: CALL_TIMEOUT,
+            start_timeout: START_TIMEOUT,
         }
     }
 
@@ -107,7 +122,16 @@ impl ControlClient {
         Self {
             address: Some(address.to_owned()),
             conn: Mutex::new(None),
+            call_timeout: CALL_TIMEOUT,
+            start_timeout: START_TIMEOUT,
         }
+    }
+
+    /// Overrides the per-call timeouts (tests).
+    pub fn with_timeouts(mut self, call: Duration, start: Duration) -> Self {
+        self.call_timeout = call;
+        self.start_timeout = start;
+        self
     }
 
     async fn connection(&self) -> TuxResult<Connection> {
@@ -168,7 +192,7 @@ impl ControlClient {
             "NameHasOwner",
             &(BUS_NAME,),
         );
-        match tokio::time::timeout(CALL_TIMEOUT, fut).await {
+        match tokio::time::timeout(self.call_timeout, fut).await {
             Err(_) => Err(timeout_err("NameHasOwner")),
             Ok(Err(e)) => Err(map_err("NameHasOwner", &e)),
             Ok(Ok(m)) => m.body().deserialize::<bool>().map_err(|e| {
@@ -189,34 +213,35 @@ impl ControlClient {
 
     pub async fn hello(&self, text: &str) -> TuxResult<String> {
         self.ensure_running().await?;
-        self.call("hello", &(text,), CALL_TIMEOUT).await
+        self.call("hello", &(text,), self.call_timeout).await
     }
 
     pub async fn set_config_dir(&self, dir: &str) -> TuxResult<()> {
         self.ensure_running().await?;
-        self.call::<_, ()>("set_config_dir", &(dir,), CALL_TIMEOUT)
+        self.call::<_, ()>("set_config_dir", &(dir,), self.call_timeout)
             .await
     }
 
     pub async fn start_injecting(&self, group_key: &str, preset: &str) -> TuxResult<bool> {
         self.ensure_running().await?;
-        self.call("start_injecting", &(group_key, preset), START_TIMEOUT)
+        self.call("start_injecting", &(group_key, preset), self.start_timeout)
             .await
     }
 
     pub async fn stop_injecting(&self, group_key: &str) -> TuxResult<()> {
         self.ensure_running().await?;
-        self.call::<_, ()>("stop_injecting", &(group_key,), CALL_TIMEOUT)
+        self.call::<_, ()>("stop_injecting", &(group_key,), self.call_timeout)
             .await
     }
 
     pub async fn get_state(&self, group_key: &str) -> TuxResult<String> {
         self.ensure_running().await?;
-        self.call("get_state", &(group_key,), CALL_TIMEOUT).await
+        self.call("get_state", &(group_key,), self.call_timeout)
+            .await
     }
 
     pub async fn autoload(&self) -> TuxResult<()> {
         self.ensure_running().await?;
-        self.call::<_, ()>("autoload", &(), CALL_TIMEOUT).await
+        self.call::<_, ()>("autoload", &(), self.call_timeout).await
     }
 }
