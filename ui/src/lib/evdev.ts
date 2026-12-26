@@ -359,7 +359,6 @@ const HYPR_MODS: Readonly<Record<string, string>> = {
   KEY_LEFTSHIFT: "SHIFT",
   KEY_RIGHTSHIFT: "SHIFT",
   KEY_LEFTALT: "ALT",
-  KEY_RIGHTALT: "ALT",
   KEY_LEFTMETA: "SUPER",
   KEY_RIGHTMETA: "SUPER",
 };
@@ -381,17 +380,6 @@ const HYPR_KEYS: Readonly<Record<string, string>> = {
   KEY_END: "End",
   KEY_PAGEUP: "Prior",
   KEY_PAGEDOWN: "Next",
-  KEY_MINUS: "minus",
-  KEY_EQUAL: "equal",
-  KEY_COMMA: "comma",
-  KEY_DOT: "period",
-  KEY_SLASH: "slash",
-  KEY_BACKSLASH: "backslash",
-  KEY_SEMICOLON: "semicolon",
-  KEY_APOSTROPHE: "apostrophe",
-  KEY_GRAVE: "grave",
-  KEY_LEFTBRACE: "bracketleft",
-  KEY_RIGHTBRACE: "bracketright",
   KEY_SYSRQ: "Print",
   KEY_PRINT: "Print",
   KEY_MUTE: "XF86AudioMute",
@@ -406,12 +394,91 @@ const HYPR_KEYS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Kernel evdev codes (linux/input-event-codes.h) of the keys whose keysym
+ * depends on the layout or has no obvious XKB name. Hyprland binds these as
+ * `code:<evdev + 8>` (the XKB keycode), which works on every layout: on es,
+ * KEY_SEMICOLON types ñ, so `bind = SUPER, semicolon, …` would never fire.
+ */
+const EVDEV_CODES: Readonly<Record<string, number>> = {
+  KEY_MINUS: 12,
+  KEY_EQUAL: 13,
+  KEY_LEFTBRACE: 26,
+  KEY_RIGHTBRACE: 27,
+  KEY_SEMICOLON: 39,
+  KEY_APOSTROPHE: 40,
+  KEY_GRAVE: 41,
+  KEY_BACKSLASH: 43,
+  KEY_COMMA: 51,
+  KEY_DOT: 52,
+  KEY_SLASH: 53,
+  KEY_KPASTERISK: 55,
+  KEY_CAPSLOCK: 58,
+  KEY_NUMLOCK: 69,
+  KEY_SCROLLLOCK: 70,
+  KEY_KPMINUS: 74,
+  KEY_KPPLUS: 78,
+  KEY_KPDOT: 83,
+  KEY_102ND: 86,
+  KEY_RO: 89,
+  KEY_HENKAN: 92,
+  KEY_KATAKANAHIRAGANA: 93,
+  KEY_MUHENKAN: 94,
+  KEY_KPSLASH: 98,
+  KEY_POWER: 116,
+  KEY_KPEQUAL: 117,
+  KEY_PAUSE: 119,
+  KEY_KPCOMMA: 121,
+  KEY_HANGEUL: 122,
+  KEY_HANJA: 123,
+  KEY_YEN: 124,
+  KEY_COMPOSE: 127,
+  KEY_AGAIN: 129,
+  KEY_PROPS: 130,
+  KEY_UNDO: 131,
+  KEY_COPY: 133,
+  KEY_OPEN: 134,
+  KEY_PASTE: 135,
+  KEY_FIND: 136,
+  KEY_CUT: 137,
+  KEY_HELP: 138,
+  KEY_CALC: 140,
+  KEY_SLEEP: 142,
+  KEY_FILE: 144,
+  KEY_WWW: 150,
+  KEY_SCREENLOCK: 152,
+  KEY_MAIL: 155,
+  KEY_BACK: 158,
+  KEY_FORWARD: 159,
+  KEY_STOPCD: 166,
+  KEY_CONFIG: 171,
+  KEY_HOMEPAGE: 172,
+  KEY_REFRESH: 173,
+  KEY_SEARCH: 217,
+  KEY_ZOOMIN: 418,
+  KEY_ZOOMOUT: 419,
+};
+
+/** XKB keycodes are evdev codes shifted by 8. */
+const XKB_KEYCODE_OFFSET = 8;
+
+/**
+ * Why a combo cannot be suggested as a Hyprland bind even though it has one
+ * key, or null. Right Alt is AltGr (ISO_Level3_Shift, Mod5) on layouts such
+ * as es, and Alt only on others, so no modifier name fits every layout.
+ */
+export function hyprlandBindProblem(combo: readonly string[]): string | null {
+  if (combo.includes("KEY_RIGHTALT"))
+    return "Right Alt is AltGr on many layouts (es, de, fr…), so it can't be used as a modifier in a Hyprland bind. Use Left Alt instead.";
+  return null;
+}
+
+/**
  * Splits a combo into Hyprland's `MODS, key` pair, or null when it cannot be
- * bound as a keyboard shortcut (empty, only modifiers, mouse buttons, or more
- * than one non-modifier key).
+ * bound as a keyboard shortcut (empty, only modifiers, mouse buttons, Right
+ * Alt, or more than one non-modifier key).
  */
 export function hyprlandKeys(combo: readonly string[]): { mods: string; key: string } | null {
-  if (combo.some(isMouseButton)) return null;
+  if (combo.some(isMouseButton) || hyprlandBindProblem(combo)) return null;
   const mods: string[] = [];
   const keys: string[] = [];
   for (const code of combo) {
@@ -427,12 +494,18 @@ export function hyprlandKeys(combo: readonly string[]): { mods: string; key: str
   return { mods: mods.join(" "), key: hyprlandKeyName(only) };
 }
 
-/** XKB keysym name Hyprland accepts for an evdev key (case-insensitive). */
+/**
+ * The key part of a Hyprland bind: an XKB keysym for letters, digits and keys
+ * named the same on every layout, `code:<keycode>` for everything else.
+ */
 export function hyprlandKeyName(code: string): string {
   const known = HYPR_KEYS[code];
   if (known) return known;
   const kp = /^KEY_KP(\d)$/.exec(code);
   if (kp) return `KP_${kp[1] ?? ""}`;
   const rest = code.replace(/^KEY_/, "");
-  return /^F\d+$/.test(rest) || rest.length === 1 ? rest : rest.toLowerCase();
+  if (/^F\d+$/.test(rest) || /^[A-Z0-9]$/.test(rest)) return rest;
+  const evdev = EVDEV_CODES[code];
+  if (evdev !== undefined) return `code:${evdev + XKB_KEYCODE_OFFSET}`;
+  return rest.toLowerCase();
 }

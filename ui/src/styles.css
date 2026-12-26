@@ -1389,6 +1389,14 @@ input[type="color"] {
   padding: 0;
   list-style: none;
 }
+.hypr-warnings {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 0 0 0 10px;
+  list-style: none;
+  border-left: 3px solid var(--warn);
+}
 .hypr-line {
   display: grid;
   gap: 4px;

@@ -117,7 +117,7 @@ describe("Hyprland bind suggestions on the Spanish layout", () => {
     expect(hyprlandKeys(["KEY_LEFTCTRL", "KEY_C"])).toEqual({ mods: "CTRL", key: "C" });
   });
 
-  it.fails("does not suggest US keysyms for keys that differ on es", () => {
+  it("does not suggest US keysyms for keys that differ on es", () => {
     // Hyprland matches binds by keysym. On es, KEY_SEMICOLON is ñ (ntilde),
     // KEY_MINUS is ' (apostrophe), KEY_SLASH is minus, KEY_APOSTROPHE is
     // dead_acute: "bind = SUPER, semicolon" never fires. Layout-independent
@@ -128,7 +128,7 @@ describe("Hyprland bind suggestions on the Spanish layout", () => {
     }
   });
 
-  it.fails("does not turn Right Alt (AltGr on es) into ALT", () => {
+  it("does not turn Right Alt (AltGr on es) into ALT", () => {
     // On es, KEY_RIGHTALT is ISO_Level3_Shift (Mod5), not Alt.
     expect(hyprlandKeys(["KEY_RIGHTALT", "KEY_F1"])?.mods).not.toBe("ALT");
   });

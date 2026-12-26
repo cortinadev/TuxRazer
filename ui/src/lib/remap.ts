@@ -9,7 +9,7 @@ import type { RemapAction } from "../bindings/RemapAction";
 import type { RemapInput } from "../bindings/RemapInput";
 import type { RemapProfile } from "../bindings/RemapProfile";
 import type { RemapStatus } from "../bindings/RemapStatus";
-import { comboLabel, hyprlandKeys, isKnownCode, keyLabel } from "./evdev";
+import { comboLabel, hyprlandBindProblem, hyprlandKeys, isKnownCode, keyLabel } from "./evdev";
 
 export const REMAP_SCHEMA_VERSION = 1;
 
@@ -313,24 +313,56 @@ const DISPATCHERS: Record<Direction, string> = {
   down: "togglefloating",
 };
 
-function suggestion(
-  key: string,
-  source: string,
-  combo: readonly string[],
-  dispatcher: string,
-): HyprSuggestion | null {
-  const k = hyprlandKeys(combo);
-  if (!k) return null;
-  return {
-    key: `${key}:${combo.join("+")}`,
-    source,
-    line: `bind = ${k.mods}, ${k.key}, ${dispatcher}`,
-  };
+interface HyprCandidate {
+  key: string;
+  source: string;
+  combo: readonly string[];
+  dispatcher: string;
 }
 
 /** Whether a combo is worth binding in Hyprland (it has a modifier or is a spare key). */
 function bindable(combo: readonly string[]): boolean {
   return combo.length > 1 || combo.some((c) => /^KEY_F(1[3-9]|2[0-4])$/.test(c));
+}
+
+/** Every combo a binding emits that could become a Hyprland bind. */
+function hyprCandidates(
+  bindings: readonly Binding[],
+  inputs: readonly RemapInput[],
+): HyprCandidate[] {
+  const out: HyprCandidate[] = [];
+  for (const b of bindings) {
+    const label = inputLabel(b.input, inputs);
+    if (b.action.kind === "keys" && bindable(b.action.combo)) {
+      out.push({
+        key: b.input,
+        source: label,
+        combo: b.action.combo,
+        dispatcher: "exec, your-command",
+      });
+    } else if (b.action.kind === "gesture") {
+      const g = b.action.gesture;
+      for (const d of DIRECTIONS) {
+        const a = g[d];
+        if (a.kind !== "keys") continue;
+        out.push({
+          key: `${b.input}:${d}`,
+          source: `${label} · ${DIRECTION_LABELS[d].toLowerCase()}`,
+          combo: a.combo,
+          dispatcher: DISPATCHERS[d],
+        });
+      }
+      if (g.click.kind === "keys" && bindable(g.click.combo)) {
+        out.push({
+          key: `${b.input}:click`,
+          source: `${label} · click`,
+          combo: g.click.combo,
+          dispatcher: "exec, your-command",
+        });
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -342,34 +374,34 @@ export function hyprlandSuggestions(
   inputs: readonly RemapInput[],
 ): HyprSuggestion[] {
   const out: HyprSuggestion[] = [];
-  for (const b of bindings) {
-    const label = inputLabel(b.input, inputs);
-    if (b.action.kind === "keys" && bindable(b.action.combo)) {
-      const s = suggestion(b.input, label, b.action.combo, "exec, your-command");
-      if (s) out.push(s);
-    } else if (b.action.kind === "gesture") {
-      const g = b.action.gesture;
-      for (const d of DIRECTIONS) {
-        const a = g[d];
-        if (a.kind !== "keys") continue;
-        const s = suggestion(
-          `${b.input}:${d}`,
-          `${label} · ${DIRECTION_LABELS[d].toLowerCase()}`,
-          a.combo,
-          DISPATCHERS[d],
-        );
-        if (s) out.push(s);
-      }
-      if (g.click.kind === "keys" && bindable(g.click.combo)) {
-        const s = suggestion(
-          `${b.input}:click`,
-          `${label} · click`,
-          g.click.combo,
-          "exec, your-command",
-        );
-        if (s) out.push(s);
-      }
-    }
+  for (const c of hyprCandidates(bindings, inputs)) {
+    const k = hyprlandKeys(c.combo);
+    if (!k) continue;
+    out.push({
+      key: `${c.key}:${c.combo.join("+")}`,
+      source: c.source,
+      line: `bind = ${k.mods}, ${k.key}, ${c.dispatcher}`,
+    });
+  }
+  return out;
+}
+
+export interface HyprWarning {
+  key: string;
+  /** e.g. "Side button (back) · swipe up". */
+  source: string;
+  message: string;
+}
+
+/** Combos that send keys but cannot be suggested as a bind, with the reason. */
+export function hyprlandWarnings(
+  bindings: readonly Binding[],
+  inputs: readonly RemapInput[],
+): HyprWarning[] {
+  const out: HyprWarning[] = [];
+  for (const c of hyprCandidates(bindings, inputs)) {
+    const message = hyprlandBindProblem(c.combo);
+    if (message) out.push({ key: `${c.key}:${c.combo.join("+")}`, source: c.source, message });
   }
   return out;
 }

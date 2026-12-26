@@ -5,6 +5,7 @@ import {
   KEY_OPTIONS,
   comboLabel,
   evdevFromCode,
+  hyprlandBindProblem,
   hyprlandKeys,
   keyLabel,
   searchKeys,
@@ -142,6 +143,28 @@ describe("Hyprland key names", () => {
     expect(hyprlandKeys(["KEY_F13"])).toEqual({ mods: "", key: "F13" });
     expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_ENTER"])?.key).toBe("Return");
     expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_KP1"])?.key).toBe("KP_1");
+  });
+
+  it("binds layout-dependent keys by XKB keycode (evdev + 8)", () => {
+    expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_SEMICOLON"])).toEqual({
+      mods: "SUPER",
+      key: "code:47",
+    });
+    expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_MINUS"])?.key).toBe("code:20");
+    expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_SLASH"])?.key).toBe("code:61");
+    expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_APOSTROPHE"])?.key).toBe("code:48");
+    expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_102ND"])?.key).toBe("code:94");
+    expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_CAPSLOCK"])?.key).toBe("code:66");
+    // Letters, digits and named keys keep their keysym.
+    expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_1"])?.key).toBe("1");
+    expect(hyprlandKeys(["KEY_LEFTMETA", "KEY_TAB"])?.key).toBe("Tab");
+  });
+
+  it("never treats Right Alt (AltGr on es) as ALT", () => {
+    expect(hyprlandKeys(["KEY_RIGHTALT", "KEY_F1"])).toBeNull();
+    expect(hyprlandBindProblem(["KEY_RIGHTALT", "KEY_F1"])).toMatch(/AltGr/);
+    expect(hyprlandKeys(["KEY_LEFTALT", "KEY_F1"])).toEqual({ mods: "ALT", key: "F1" });
+    expect(hyprlandBindProblem(["KEY_LEFTALT", "KEY_F1"])).toBeNull();
   });
 
   it("refuses combos Hyprland cannot bind as a key", () => {

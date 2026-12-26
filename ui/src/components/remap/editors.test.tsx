@@ -403,6 +403,20 @@ describe("Hyprland helper", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/Could not access the clipboard/);
   });
 
+  it("warns instead of suggesting a bind for Right Alt combos", () => {
+    render(
+      <HyprlandHelper
+        bindings={[
+          { input: "BTN_SIDE", action: { kind: "keys", combo: ["KEY_RIGHTALT", "KEY_F1"] } },
+        ]}
+        inputs={inputs}
+      />,
+    );
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const list = screen.getByRole("list", { name: "Combos without a suggestion" });
+    expect(list).toHaveTextContent(/Side button \(back\):.*AltGr/);
+  });
+
   it("renders nothing without combos", () => {
     const { container } = render(<HyprlandHelper bindings={[]} inputs={inputs} />);
     expect(container).toBeEmptyDOMElement();
