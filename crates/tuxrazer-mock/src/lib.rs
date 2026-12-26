@@ -151,6 +151,24 @@ impl MockProvider {
         }
     }
 
+    /// Test hook: the DPI button changed the stage on the mouse itself (no
+    /// event). Returns false if the device or its stages are missing.
+    pub fn set_active_stage(&self, id: &str, active: u8) -> bool {
+        let mut g = self.lock();
+        let Some(d) = g.devices.iter_mut().find(|d| d.device.id == id) else {
+            return false;
+        };
+        let Some(st) = d.state.dpi_stages.as_mut() else {
+            return false;
+        };
+        let Some(dpi) = st.stages.get(usize::from(active).wrapping_sub(1)).copied() else {
+            return false;
+        };
+        st.active = active;
+        d.state.dpi = Some(dpi);
+        true
+    }
+
     /// Test hook: what the device's LEDs really show, which can differ from
     /// the reported state after a write to `main` (see `Inner::actual`).
     pub fn actual_lighting(&self, id: &str) -> Option<Vec<ZoneState>> {
@@ -277,6 +295,10 @@ impl DeviceProvider for MockProvider {
 
     async fn device_state(&self, id: &str) -> TuxResult<DeviceState> {
         self.with_device(id, |d| Ok(d.state.clone()))
+    }
+
+    async fn dpi_reading(&self, id: &str) -> TuxResult<DpiReading> {
+        self.with_device(id, |d| Ok(DpiReading::of(&d.state)))
     }
 
     async fn device_image_url(&self, id: &str) -> TuxResult<Option<String>> {

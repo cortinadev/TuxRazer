@@ -25,6 +25,10 @@ pub struct Controller {
     pub(crate) rt: tokio::runtime::Handle,
     notify: Mutex<Option<Notifier>>,
     render_pending: AtomicBool,
+    /// Device for the fast DPI poll (`tuxrazer_app::poll_dpi`).
+    dpi_target: tokio::sync::watch::Sender<Option<String>>,
+    /// False while the window is hidden (tray).
+    window_shown: AtomicBool,
     diag_runner: Mutex<crate::diagnostics::DiagRunner>,
 }
 
@@ -42,6 +46,8 @@ impl Controller {
             rt,
             notify: Mutex::new(None),
             render_pending: AtomicBool::new(false),
+            dpi_target: tokio::sync::watch::channel(None).0,
+            window_shown: AtomicBool::new(true),
             diag_runner: Mutex::new(crate::diagnostics::default_runner()),
         })
     }
@@ -91,6 +97,31 @@ impl Controller {
         self.render_pending.store(false, Ordering::Release);
     }
 
+    /// Hiding the window (tray) pauses the fast DPI poll.
+    pub fn set_window_shown(&self, shown: bool) {
+        self.window_shown.store(shown, Ordering::Release);
+        self.sync_dpi_target();
+    }
+
+    /// Points the fast DPI poll at the device whose DPI is on screen.
+    pub(crate) fn sync_dpi_target(&self) {
+        let target = if self.window_shown.load(Ordering::Acquire) {
+            view::dpi_poll_target(&self.state())
+        } else {
+            None
+        };
+        self.dpi_target.send_if_modified(|t| {
+            let changed = *t != target;
+            *t = target;
+            changed
+        });
+    }
+
+    /// The fast DPI poll's current device (tests).
+    pub fn dpi_poll_target(&self) -> Option<String> {
+        self.dpi_target.borrow().clone()
+    }
+
     /// Subscribes to provider events, starts the poller and loads.
     pub fn start(self: &Arc<Self>) {
         let me = Arc::downgrade(self);
@@ -107,8 +138,14 @@ impl Controller {
         ));
         self.rt.spawn(tuxrazer_app::poll_states(
             self.core.clone(),
-            sink,
+            sink.clone(),
             tuxrazer_app::POLL_INTERVAL,
+        ));
+        self.rt.spawn(tuxrazer_app::poll_dpi(
+            self.core.clone(),
+            sink,
+            self.dpi_target.subscribe(),
+            tuxrazer_app::DPI_POLL_INTERVAL,
         ));
         crate::pages::start(self);
         self.reload();
@@ -502,6 +539,7 @@ impl Renderer {
             );
         }
         *last = Some(v);
+        self.ctrl.sync_dpi_target();
     }
 }
 

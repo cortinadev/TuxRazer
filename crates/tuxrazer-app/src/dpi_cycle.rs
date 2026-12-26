@@ -16,8 +16,11 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use tokio::io::Interest;
 use tokio::io::unix::AsyncFd;
+use tokio::sync::broadcast;
 use tuxrazer_core::validate::validate_change;
-use tuxrazer_core::{DeviceProvider, DpiStages, ErrorKind, SettingChange, TuxError, TuxResult};
+use tuxrazer_core::{
+    DeviceEvent, DeviceProvider, DpiStages, ErrorKind, SettingChange, TuxError, TuxResult,
+};
 use tuxrazer_remap::devices::{PRIVATE_KEY_DPI_CLICK, REPORT_PRIVATE_KEYS};
 
 #[cfg(any(target_arch = "mips", target_arch = "mips64"))]
@@ -138,22 +141,35 @@ pub fn unreadable_note(path: &Path, e: &io::Error) -> String {
 }
 
 /// Reads reports until end of file or an error (e.g. the mouse went away,
-/// which is then written to `note`), cycling DPI on every click.
+/// which is then written to `note`), cycling DPI on every click and
+/// sending the re-read state to `events`.
 pub async fn run(
     mut reader: ReportReader,
     path: std::path::PathBuf,
     provider: Arc<dyn DeviceProvider>,
     id: String,
     note: Note,
+    events: broadcast::Sender<DeviceEvent>,
 ) {
     let mut clicks = ClickTracker::default();
     loop {
         match reader.next().await {
             Ok(Some(report)) => {
-                if clicks.feed(&report)
-                    && let Err(e) = cycle(provider.as_ref(), &id).await
-                {
-                    tracing::warn!("Cannot cycle the DPI stage of {id}: {}", e.message);
+                if !clicks.feed(&report) {
+                    continue;
+                }
+                match cycle(provider.as_ref(), &id).await {
+                    Ok(()) => {
+                        if let Ok(state) = provider.device_state(&id).await {
+                            let _ = events.send(DeviceEvent::StateChanged {
+                                id: id.clone(),
+                                state,
+                            });
+                        }
+                    }
+                    Err(e) => {
+                        tracing::warn!("Cannot cycle the DPI stage of {id}: {}", e.message)
+                    }
                 }
             }
             Ok(None) => return,
@@ -266,18 +282,27 @@ mod tests {
         let n = st.stages.len() as u8;
         assert!(n >= 2);
         let note: Note = Arc::default();
+        let (events, mut rx) = broadcast::channel(16);
         let task = tokio::spawn(run(
             reader,
             path.clone(),
             provider.clone(),
             COBRA_ID.into(),
             note.clone(),
+            events,
         ));
         let mut want = st.active;
         for _ in 0..n {
             writer.write_all(&report(&[0x52])).unwrap();
             want = want % n + 1;
             wait_active(provider.as_ref(), COBRA_ID, want).await;
+            // Each cycle reports the new stage right away.
+            let ev = tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(matches!(&ev, DeviceEvent::StateChanged { id, state }
+                if id == COBRA_ID && state.dpi_stages.as_ref().unwrap().active == want));
             writer.write_all(&report(&[])).unwrap();
             // A hold changes nothing.
             writer.write_all(&report(&[0xD2])).unwrap();
@@ -287,6 +312,7 @@ mod tests {
             assert_eq!(active(provider.as_ref(), COBRA_ID).await, want);
         }
         assert_eq!(want, st.active, "wrapped around");
+        assert!(rx.try_recv().is_err(), "holds sent nothing");
         drop(writer);
         tokio::time::timeout(std::time::Duration::from_secs(2), task)
             .await

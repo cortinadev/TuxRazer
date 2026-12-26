@@ -223,6 +223,26 @@ fn dpi_stages_struct_reply() {
     });
 }
 
+/// The fast DPI poll calls only the two DPI getters.
+#[test]
+fn dpi_reading_reads_only_dpi() {
+    with_private_bus(|| async {
+        let mut mouse = FakeDevice::mouse();
+        mouse.reads.insert(
+            "getDPIStages".into(),
+            R::StagesStruct(2, vec![(400, 400), (800, 800)]),
+        );
+        let fake = FakeRazer::start(vec![(MOUSE_SERIAL, mouse)]).await;
+        let p = provider();
+        let full = p.device_state(MOUSE_SERIAL).await.unwrap();
+        fake.clear_calls();
+        let d = p.dpi_reading(MOUSE_SERIAL).await.unwrap();
+        assert_eq!(d, DpiReading::of(&full));
+        assert_eq!(d.stages.unwrap().active, 2);
+        assert_eq!(fake.members(), vec!["getDPI", "getDPIStages"]);
+    });
+}
+
 #[test]
 fn writes_call_the_right_method_with_the_right_args() {
     with_private_bus(|| async {

@@ -427,33 +427,9 @@ impl Shared {
         };
         let mut st = DeviceState::default();
 
-        if caps.dpi.is_some() {
-            st.dpi = reader
-                .get::<Vec<i32>>(IFACE_DPI, "getDPI")
-                .await
-                .and_then(|v| match v[..] {
-                    [x, y] => Some(Dpi {
-                        x: u32::try_from(x).ok()?,
-                        y: u32::try_from(y).ok()?,
-                    }),
-                    _ => None,
-                });
-            if caps.dpi.and_then(|d| d.max_stages).is_some() {
-                st.dpi_stages = reader
-                    .get::<(u8, Vec<(u16, u16)>)>(IFACE_DPI, "getDPIStages")
-                    .await
-                    .map(|(active, s)| DpiStages {
-                        active,
-                        stages: s
-                            .into_iter()
-                            .map(|(x, y)| Dpi {
-                                x: x.into(),
-                                y: y.into(),
-                            })
-                            .collect(),
-                    });
-            }
-        }
+        let d = read_dpi(&mut reader, caps).await;
+        st.dpi = d.dpi;
+        st.dpi_stages = d.stages;
         if !caps.poll_rates.is_empty() {
             st.poll_rate = reader
                 .get::<i32>(IFACE_MISC, "getPollRate")
@@ -525,6 +501,24 @@ impl Shared {
         Ok(st)
     }
 
+    /// `getDPI` and `getDPIStages` only.
+    async fn read_dpi_only(&self, c: &Cached) -> TuxResult<DpiReading> {
+        let path = c.path();
+        let mut reader = Reader {
+            shared: self,
+            path: &path,
+            intro: &c.intro,
+            attempted: 0,
+            first_err: None,
+            stop: false,
+        };
+        let d = read_dpi(&mut reader, &c.device.capabilities).await;
+        match reader.first_err {
+            Some(e) if d == DpiReading::default() => Err(e),
+            _ => Ok(d),
+        }
+    }
+
     async fn write(&self, c: &Cached, change: &SettingChange) -> TuxResult<()> {
         validate_change(&c.device.capabilities, change)?;
         let w = plan_write(&c.intro, change)?;
@@ -546,6 +540,41 @@ impl Shared {
             }
         }
     }
+}
+
+/// The DPI part of the state, best effort.
+async fn read_dpi(reader: &mut Reader<'_>, caps: &Capabilities) -> DpiReading {
+    let Some(dc) = caps.dpi else {
+        return DpiReading::default();
+    };
+    let dpi = reader
+        .get::<Vec<i32>>(IFACE_DPI, "getDPI")
+        .await
+        .and_then(|v| match v[..] {
+            [x, y] => Some(Dpi {
+                x: u32::try_from(x).ok()?,
+                y: u32::try_from(y).ok()?,
+            }),
+            _ => None,
+        });
+    let stages = if dc.max_stages.is_some() {
+        reader
+            .get::<(u8, Vec<(u16, u16)>)>(IFACE_DPI, "getDPIStages")
+            .await
+            .map(|(active, s)| DpiStages {
+                active,
+                stages: s
+                    .into_iter()
+                    .map(|(x, y)| Dpi {
+                        x: x.into(),
+                        y: y.into(),
+                    })
+                    .collect(),
+            })
+    } else {
+        None
+    };
+    DpiReading { dpi, stages }
 }
 
 /// State with every zone present but nothing readable.
@@ -807,6 +836,11 @@ impl DeviceProvider for OpenRazerProvider {
     async fn apply(&self, id: &str, change: &SettingChange) -> TuxResult<()> {
         let c = self.shared.cached(id).await?;
         self.shared.write(&c, change).await
+    }
+
+    async fn dpi_reading(&self, id: &str) -> TuxResult<DpiReading> {
+        let c = self.shared.cached(id).await?;
+        self.shared.read_dpi_only(&c).await
     }
 
     async fn device_image_url(&self, id: &str) -> TuxResult<Option<String>> {

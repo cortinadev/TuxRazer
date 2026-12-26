@@ -4,7 +4,9 @@
 use crate::dpi_cycle;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use tokio::sync::broadcast;
 use tuxrazer_core::lighting::{
     DeviceLightingPrefs, LightingPrefsStore, check_device_prefs, zones_covered_by_main,
 };
@@ -24,6 +26,12 @@ pub struct AppCore {
     lighting: Result<LightingPrefsStore, TuxError>,
     /// Last state seen per device, so the poller emits only real changes.
     last_states: Mutex<HashMap<DeviceId, DeviceState>>,
+    /// Bumped whenever `last_states` gets a full read, so a DPI-only read
+    /// that started before it is dropped as stale.
+    states_gen: AtomicU64,
+    /// State changes TuxRazer itself caused outside a command (DPI
+    /// cycling); `forward_events` passes them on.
+    local_events: broadcast::Sender<DeviceEvent>,
     /// TuxRazer's DPI cycling per device (`dpi_cycle`), while a profile
     /// keeps its DPI button in driver mode without binding DPI click.
     dpi_cyclers: Mutex<HashMap<DeviceId, Cycler>>,
@@ -58,6 +66,8 @@ impl AppCore {
                 "Lighting preferences are not available",
             )),
             last_states: Mutex::new(HashMap::new()),
+            states_gen: AtomicU64::new(0),
+            local_events: broadcast::channel(16).0,
             dpi_cyclers: Mutex::new(HashMap::new()),
             repainted: Mutex::new(HashMap::new()),
         }
@@ -79,11 +89,19 @@ impl AppCore {
         self.profiles.as_ref().map_err(Clone::clone)
     }
 
-    fn remember(&self, id: &str, state: &DeviceState) {
-        self.last_states
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(id.to_owned(), state.clone());
+    pub(crate) fn remember(&self, id: &str, state: &DeviceState) {
+        let mut last = self.last_states.lock().unwrap_or_else(|e| e.into_inner());
+        self.states_gen.fetch_add(1, Ordering::AcqRel);
+        last.insert(id.to_owned(), state.clone());
+    }
+
+    pub(crate) fn local_events(&self) -> broadcast::Receiver<DeviceEvent> {
+        self.local_events.subscribe()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn send_local(&self, ev: DeviceEvent) {
+        let _ = self.local_events.send(ev);
     }
 
     /// Tracks which covered zones a successful write made outdated.
@@ -335,6 +353,7 @@ impl AppCore {
                     self.provider.clone(),
                     t.device_id.clone(),
                     note.clone(),
+                    self.local_events.clone(),
                 ))),
                 Err(e) => {
                     tracing::warn!("Cannot watch the DPI button at {}: {e}", t.hidraw.display());
@@ -441,6 +460,7 @@ impl AppCore {
             };
             let mut last = self.last_states.lock().unwrap_or_else(|e| e.into_inner());
             let changed = last.get(&d.id).is_some_and(|prev| *prev != state);
+            self.states_gen.fetch_add(1, Ordering::AcqRel);
             last.insert(d.id.clone(), state.clone());
             if changed {
                 events.push(DeviceEvent::StateChanged { id: d.id, state });
@@ -451,6 +471,37 @@ impl AppCore {
             .unwrap_or_else(|e| e.into_inner())
             .retain(|id, _| seen.contains(id));
         events
+    }
+
+    /// Re-reads only `id`'s DPI and stages. Returns `StateChanged` (the
+    /// last full state with them updated) if they changed; nothing before
+    /// the device's first full read or if a full read happened meanwhile.
+    pub async fn poll_dpi_once(&self, id: &str) -> TuxResult<Option<DeviceEvent>> {
+        let generation = self.states_gen.load(Ordering::Acquire);
+        let reading = self.provider.dpi_reading(id).await?;
+        let mut last = self.last_states.lock().unwrap_or_else(|e| e.into_inner());
+        if self.states_gen.load(Ordering::Acquire) != generation {
+            return Ok(None);
+        }
+        let Some(prev) = last.get_mut(id) else {
+            return Ok(None);
+        };
+        // A value that could not be read keeps the last one.
+        let mut state = prev.clone();
+        if reading.dpi.is_some() {
+            state.dpi = reading.dpi;
+        }
+        if reading.stages.is_some() {
+            state.dpi_stages = reading.stages;
+        }
+        if state == *prev {
+            return Ok(None);
+        }
+        *prev = state.clone();
+        Ok(Some(DeviceEvent::StateChanged {
+            id: id.to_owned(),
+            state,
+        }))
     }
 }
 
@@ -875,6 +926,43 @@ mod tests {
         assert_eq!(
             core.delete_remap_profile(&p.id).await.unwrap_err().kind,
             ErrorKind::NotFound
+        );
+    }
+
+    #[tokio::test]
+    async fn dpi_poll_reports_only_dpi_changes() {
+        let (mock, core, _dir) = setup();
+        let id = fixtures::COBRA_ID;
+        // No full read yet: nothing to compare with.
+        assert_eq!(core.poll_dpi_once(id).await.unwrap(), None);
+        let before = core.device_state(id).await.unwrap();
+        assert_eq!(core.poll_dpi_once(id).await.unwrap(), None);
+
+        let stages = before.dpi_stages.clone().unwrap();
+        let next = stages.active % stages.stages.len() as u8 + 1;
+        assert!(mock.set_active_stage(id, next));
+        // Not DPI: left for the 30 s poll.
+        mock.set_battery(id, None);
+        let Some(DeviceEvent::StateChanged { id: got, state }) =
+            core.poll_dpi_once(id).await.unwrap()
+        else {
+            panic!("no StateChanged");
+        };
+        assert_eq!(got, id);
+        assert_eq!(state.dpi_stages.as_ref().unwrap().active, next);
+        assert_eq!(state.dpi, Some(stages.stages[usize::from(next) - 1]));
+        assert_eq!(state.battery, before.battery);
+        assert_eq!(state.lighting, before.lighting);
+        assert_eq!(core.poll_dpi_once(id).await.unwrap(), None, "reported once");
+        // The full poll then sees only the battery change.
+        let ev = core.poll_once().await;
+        assert!(matches!(&ev[..], [DeviceEvent::StateChanged { state, .. }]
+            if state.battery.is_none() && state.dpi_stages.as_ref().unwrap().active == next));
+
+        assert!(mock.disconnect(id));
+        assert_eq!(
+            core.poll_dpi_once(id).await.unwrap_err().kind,
+            ErrorKind::Disconnected
         );
     }
 }

@@ -125,14 +125,39 @@ fn window_over_mock_provider() {
     slider.invoke_accessible_increment_action();
     render_now();
     assert!(ui.get_dpi().dirty);
+    let draft = ui.get_dpi().x;
+
+    // The DPI button changes the stage on the mouse: the fast DPI poll
+    // shows it, and the unsaved draft stays.
+    assert_eq!(ctrl.dpi_poll_target().as_deref(), Some(fixtures::COBRA_ID));
+    let stage = |s: &tuxrazer_gui::state::AppState| {
+        s.entry(fixtures::COBRA_ID)
+            .and_then(|e| e.state.as_ref()?.dpi_stages.as_ref().map(|d| d.active))
+    };
+    let next = if stage(&ctrl.state()) == Some(1) {
+        2
+    } else {
+        1
+    };
+    assert!(mock.set_active_stage(fixtures::COBRA_ID, next));
+    wait_for(&ctrl, "fast DPI poll", |s| stage(s) == Some(next));
+    assert!(ui.get_dpi().dirty);
+    assert_eq!(ui.get_dpi().x, draft);
     click(&ui, "Revert");
     render_now();
     assert!(!ui.get_dpi().dirty);
+
+    // Hidden in the tray: no fast poll.
+    ctrl.set_window_shown(false);
+    assert_eq!(ctrl.dpi_poll_target(), None);
+    ctrl.set_window_shown(true);
+    assert!(ctrl.dpi_poll_target().is_some());
 
     // Lighting: a static red on All LEDs.
     click(&ui, "Lighting");
     render_now();
     assert_eq!(ui.get_body().current_tab, "lighting");
+    assert_eq!(ctrl.dpi_poll_target(), None, "DPI not on screen");
     let effect = ElementHandle::find_by_accessible_label(&ui, "Effect")
         .find(|h| h.accessible_role() == Some(AccessibleRole::Combobox))
         .expect("effect picker");
