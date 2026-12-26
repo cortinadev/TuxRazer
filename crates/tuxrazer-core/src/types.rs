@@ -46,6 +46,26 @@ pub struct Device {
     /// Backend that serves this device, e.g. "openrazer" or "mock".
     pub backend: String,
     pub capabilities: Capabilities,
+    /// How the device reaches the host. `Unknown` when the backend cannot tell.
+    #[serde(default)]
+    pub connection: ConnectionKind,
+    /// The device this one is reached through (e.g. the dock a mouse sits on).
+    #[serde(default)]
+    pub parent_id: Option<DeviceId>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ConnectionKind {
+    Wired,
+    /// Through the device's own wireless receiver (dongle).
+    Wireless,
+    /// Through a dock or shared receiver; see `Device::parent_id`.
+    Docked,
+    Bluetooth,
+    #[default]
+    Unknown,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
