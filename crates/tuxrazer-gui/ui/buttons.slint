@@ -474,6 +474,7 @@ export component RemapDialogs inherits Rectangle {
     // Swallow clicks behind the dialog.
     TouchArea { }
     FocusScope {
+        focus-on-click: false;
         key-pressed(e) => {
             if e.text == Key.Escape { RemapBridge.dialog-cancel(); return accept; }
             reject

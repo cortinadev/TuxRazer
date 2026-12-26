@@ -72,6 +72,7 @@ export component Select inherits Rectangle {
         clicked => { fs.focus(); popup.show(); }
     }
     fs := FocusScope {
+        focus-on-click: false;
         enabled: root.enabled;
         key-pressed(e) => {
             if e.text == Key.DownArrow { if root.index < root.options.length - 1 { root.changed(root.index + 1); } return accept; }
@@ -147,6 +148,7 @@ export component ColorField inherits VerticalLayout {
             accessible-action-default => { root.open = !root.open; }
             TouchArea { mouse-cursor: pointer; clicked => { cfs.focus(); root.open = !root.open; } }
             cfs := FocusScope {
+                focus-on-click: false;
                 key-pressed(e) => {
                     if e.text == " " || e.text == "\n" { root.open = !root.open; return accept; }
                     reject
@@ -207,6 +209,7 @@ export component ColorField inherits VerticalLayout {
                     accessible-action-default => { root.pick(i); }
                     TouchArea { mouse-cursor: pointer; clicked => { sfs.focus(); root.pick(i); } }
                     sfs := FocusScope {
+                        focus-on-click: false;
                         key-pressed(e) => {
                             if e.text == " " || e.text == "\n" { root.pick(i); return accept; }
                             reject

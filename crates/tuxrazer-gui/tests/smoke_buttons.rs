@@ -43,6 +43,30 @@ fn click(ui: &AppWindow, label: &str) {
     render_now();
 }
 
+/// One real mouse press and release at the element's centre. Accessible
+/// actions bypass pointer handling, so they can't catch a control that
+/// needs two clicks.
+fn mouse_click(ui: &AppWindow, label: &str) {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let h = ElementHandle::find_by_accessible_label(ui, label)
+        .filter(|h| h.accessible_enabled() != Some(false))
+        .find(|h| h.accessible_role() != Some(AccessibleRole::Text))
+        .unwrap_or_else(|| panic!("no enabled element labelled {label:?}"));
+    let (pos, size) = (h.absolute_position(), h.size());
+    let position = slint::LogicalPosition::new(pos.x + size.width / 2.0, pos.y + size.height / 2.0);
+    let window = ui.window();
+    window.dispatch_event(WindowEvent::PointerMoved { position });
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: PointerEventButton::Left,
+    });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position,
+        button: PointerEventButton::Left,
+    });
+    render_now();
+}
+
 /// A fake input-remapper install (version file and gesture task).
 fn install(root: &std::path::Path) {
     let pkg = root.join("usr/lib/python3.14/site-packages/inputremapper");
@@ -100,7 +124,7 @@ fn assign_and_stop_a_remap() {
     wait_for(&ctrl, "devices", |s| s.phase == Phase::Ready);
     wait_for(&ctrl, "remap state", |s| s.buttons_tab());
 
-    click(&ui, "Buttons");
+    mouse_click(&ui, "Buttons");
     assert_eq!(ui.get_body().current_tab, "buttons");
     let v = ui.global::<RemapBridge>().get_view();
     assert_eq!(v.mode, "ready");
@@ -119,20 +143,20 @@ fn assign_and_stop_a_remap() {
     // Caps Lock sends Esc.
     ui.global::<RemapBridge>().invoke_key_query("caps".into());
     render_now();
-    click(&ui, "Edit Caps Lock");
+    mouse_click(&ui, "Edit Caps Lock");
     assert!(ui.global::<RemapEditor>().get_view().open);
-    click(&ui, "Key or combination");
-    click(&ui, "Choose from list for Keys to send");
+    mouse_click(&ui, "Key or combination");
+    mouse_click(&ui, "Choose from list for Keys to send");
     ui.global::<RemapEditor>()
         .invoke_picker_query("KEY_ESC".into());
     render_now();
-    click(&ui, "Add key");
+    mouse_click(&ui, "Add key");
     {
         let s = ctrl.state();
         let e = s.buttons.editor.as_ref().unwrap();
         assert_eq!(e.combo, ["KEY_ESC"]);
     }
-    click(&ui, "Done");
+    mouse_click(&ui, "Done");
     assert!(!ui.global::<RemapEditor>().get_view().open);
     assert_eq!(
         ctrl.state().buttons.binding("KEY_CAPSLOCK"),
@@ -141,7 +165,7 @@ fn assign_and_stop_a_remap() {
         })
     );
 
-    click(&ui, "Save and apply");
+    mouse_click(&ui, "Save and apply");
     wait_for(&ctrl, "apply", |s| !s.buttons.busy);
     assert_eq!(
         ui.global::<RemapBridge>().get_view().message,

@@ -239,6 +239,7 @@ component ComboEditor inherits VerticalLayout {
             rt := Text { text: c.recording ? "Recording… press keys" : "Press keys to record"; font-size: Theme.text-sm; font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-alignment: center; }
             TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); RemapEditor.rec-toggle(c.slot); } }
             fs := FocusScope {
+                focus-on-click: false;
                 // Everything is captured while recording, Tab and Escape too.
                 key-pressed(e) => {
                     if c.recording { RemapEditor.rec-key(e.text, true, e.repeat); return accept; }
@@ -449,12 +450,14 @@ export component BindingEditorDialog inherits Rectangle {
         drop-shadow-color: #00000080;
         accessible-role: groupbox;
         accessible-label: v.title;
+        // Wraps the content so Escape reaches it from any focused control.
         FocusScope {
+            focus-on-click: false;
+            init => { self.focus(); }
             key-pressed(e) => {
                 if e.text == Key.Escape { RemapEditor.cancel(); return accept; }
                 reject
             }
-        }
         VerticalLayout {
             head := VerticalLayout {
                 padding: Theme.space-5;
@@ -528,6 +531,7 @@ export component BindingEditorDialog inherits Rectangle {
                 Button { text: "Cancel"; variant: "ghost"; clicked => { RemapEditor.cancel(); } }
                 Button { text: "Done"; variant: "primary"; enabled: v.can-done; clicked => { RemapEditor.done(); } }
             }
+        }
         }
     }
 }
