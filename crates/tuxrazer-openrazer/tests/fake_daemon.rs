@@ -773,6 +773,47 @@ fn device_added_and_removed_signals() {
     });
 }
 
+/// QA round 2 bug 6: a docked mouse listed before its dock had no parent;
+/// when the dock shows up, the changed mouse is emitted again as `Added`
+/// (the UI replaces it in place), and nothing is emitted for unchanged ones.
+#[test]
+fn changed_devices_are_emitted_again() {
+    with_private_bus(|| async {
+        let fake = FakeRazer::start(vec![
+            (HUNTSMAN_SERIAL, FakeDevice::huntsman()),
+            (MOUSE_SERIAL, FakeDevice::docked_mouse()),
+        ])
+        .await;
+        let p = provider();
+        let before = find(&p.list_devices().await.unwrap(), MOUSE_SERIAL).clone();
+        assert_eq!(before.parent_id, None);
+        let mut ev = p.events();
+        wait_seeded(&fake, 1).await;
+
+        fake.plug(DOCK_SERIAL, FakeDevice::dock()).await;
+        let mut added = Vec::new();
+        for _ in 0..2 {
+            match next(&mut ev, Duration::from_secs(5)).await {
+                DeviceEvent::Added { device } => added.push(device),
+                e => panic!("unexpected {e:?}"),
+            }
+        }
+        added.sort_by(|a, b| a.id.cmp(&b.id));
+        let ids: Vec<_> = added.iter().map(|d| d.id.as_str()).collect();
+        let mut want = vec![DOCK_SERIAL, MOUSE_SERIAL];
+        want.sort();
+        assert_eq!(ids, want);
+        let mouse = added.iter().find(|d| d.id == MOUSE_SERIAL).unwrap();
+        assert_eq!(mouse.parent_id.as_deref(), Some(DOCK_SERIAL));
+        // The Huntsman did not change: no event for it.
+        assert!(
+            tokio::time::timeout(Duration::from_millis(300), ev.next())
+                .await
+                .is_err()
+        );
+    });
+}
+
 #[test]
 fn name_owner_changed_gives_backend_down_then_up() {
     with_private_bus(|| async {
