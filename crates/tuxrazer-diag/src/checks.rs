@@ -125,10 +125,15 @@ pub fn all(p: &dyn SystemProbe, ctx: &Ctx) -> Vec<DiagnosticCheck> {
         conflict_openrgb(p),
         conflict_clients(p),
         session_tray(p),
+        crate::remap_checks::installed(p, ctx),
+        crate::remap_checks::daemon(p, ctx),
+        crate::remap_checks::dbus(p, ctx),
+        crate::remap_checks::gestures(p, ctx),
+        crate::remap_checks::security(p, ctx),
     ]
 }
 
-fn check(
+pub(crate) fn check(
     id: &str,
     title: &str,
     status: CheckStatus,

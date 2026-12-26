@@ -61,6 +61,13 @@ pub struct BusFacts {
     pub daemon_devices: Option<Vec<DaemonDevice>>,
     /// `org.kde.StatusNotifierWatcher` has an owner (a tray host exists).
     pub status_notifier_watcher: bool,
+    /// `Some(reason)` when the system bus could not be reached.
+    pub system_unreachable: Option<String>,
+    /// `inputremapper.Control` has an owner on the system bus.
+    pub remap_has_owner: bool,
+    /// input-remapper's `hello` echoed back; `None` when not tried
+    /// (only called when the daemon is already running).
+    pub remap_hello: Option<bool>,
 }
 
 /// Read-only view of the system used by every check.
@@ -105,7 +112,9 @@ impl RealProbe {
 
     /// Gathers session bus facts, then returns a ready probe.
     pub async fn collect() -> Self {
-        Self::with_bus(collect_bus_facts().await)
+        let mut bus = collect_bus_facts().await;
+        collect_system_facts(&mut bus).await;
+        Self::with_bus(bus)
     }
 }
 
@@ -249,6 +258,44 @@ async fn razer(
     method: &str,
 ) -> Option<zbus::Message> {
     call(conn, "org.razer", path, iface, method, &()).await
+}
+
+/// Asks the system bus about input-remapper. `hello` is only called when
+/// `inputremapper.Control` already has an owner.
+pub async fn collect_system_facts(facts: &mut BusFacts) {
+    let conn = match tokio::time::timeout(DBUS_TIMEOUT, zbus::Connection::system()).await {
+        Ok(Ok(c)) => c,
+        Ok(Err(e)) => {
+            facts.system_unreachable = Some(e.to_string());
+            return;
+        }
+        Err(_) => {
+            facts.system_unreachable = Some("timed out connecting to the system bus".into());
+            return;
+        }
+    };
+    match name_has_owner(&conn, "inputremapper.Control").await {
+        Some(true) => facts.remap_has_owner = true,
+        Some(false) => return,
+        None => {
+            facts.system_unreachable = Some("NameHasOwner call failed".into());
+            return;
+        }
+    }
+    let reply = call(
+        &conn,
+        "inputremapper.Control",
+        "/inputremapper/Control",
+        "inputremapper.Control",
+        "hello",
+        &("tuxrazer-diag",),
+    )
+    .await;
+    facts.remap_hello = Some(
+        reply
+            .and_then(|m| m.body().deserialize::<String>().ok())
+            .is_some_and(|s| s == "tuxrazer-diag"),
+    );
 }
 
 /// Queries the session bus. Never activates the daemon: `org.razer` methods

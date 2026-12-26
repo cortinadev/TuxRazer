@@ -128,3 +128,34 @@ pub fn join_group(group: &str) -> FixHint {
         requires_root: true,
     }
 }
+
+pub const INPUT_REMAPPER_URL: &str = "https://github.com/sezanzeb/input-remapper";
+pub const ENABLE_INPUT_REMAPPER: &str = "sudo systemctl enable --now input-remapper";
+
+pub fn install_input_remapper(distro: Distro) -> FixHint {
+    match distro {
+        Distro::Arch => hint(
+            "Optional, for button/key remapping: install input-remapper from the AUR (gestures need TuxRazer's patched build), then enable its service.",
+            &["paru -S input-remapper-git"],
+            false,
+        ),
+        Distro::Debian => hint(
+            "Optional, for button/key remapping: install input-remapper and enable its service.",
+            &["sudo apt install input-remapper", ENABLE_INPUT_REMAPPER],
+            true,
+        ),
+        Distro::Fedora => hint(
+            "Optional, for button/key remapping: install input-remapper and enable its service.",
+            &["sudo dnf install input-remapper", ENABLE_INPUT_REMAPPER],
+            true,
+        ),
+        Distro::OpenSuse => hint(
+            "Optional, for button/key remapping: install input-remapper and enable its service.",
+            &["sudo zypper install input-remapper", ENABLE_INPUT_REMAPPER],
+            true,
+        ),
+        Distro::Other => advice(format!(
+            "Optional, for button/key remapping: install input-remapper ({INPUT_REMAPPER_URL}) and enable its service."
+        )),
+    }
+}

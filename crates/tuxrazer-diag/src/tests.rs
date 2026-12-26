@@ -9,6 +9,7 @@ use tuxrazer_core::{CheckStatus, DiagnosticCheck, DiagnosticReport, Distro};
 use crate::probe::{BusFacts, CmdOutcome, DaemonDevice, FileMeta, SystemProbe};
 
 const KERNEL: &str = "6.12.1-arch1-1";
+const IR_PKG: &str = "/usr/lib/python3.14/site-packages/inputremapper";
 const OPENRAZER_GID: u32 = 949;
 
 #[derive(Default)]
@@ -167,8 +168,32 @@ impl FakeProbe {
                 },
             ]),
             status_notifier_watcher: true,
+            system_unreachable: None,
+            remap_has_owner: true,
+            remap_hello: Some(true),
         };
+        // input-remapper with gestures, running, D-Bus access hardened.
+        p.file(
+            &format!("{IR_PKG}/installation_info.py"),
+            "VERSION = \"2.2.1\"\n",
+        )
+        .file(&format!("{IR_PKG}/injection/macros/tasks/gesture.py"), "")
+        .file(
+            crate::remap_checks::DROP_IN,
+            &crate::remap_checks::hardening_policy("alice"),
+        )
+        .file(
+            "/usr/share/dbus-1/system.d/inputremapper.Control.conf",
+            "<busconfig/>",
+        )
+        .cmd("systemctl is-active input-remapper", true, "active\n");
+        p.programs.insert("input-remapper-service".into());
         p
+    }
+
+    fn without_input_remapper(&mut self) {
+        self.remove_prefix("/usr/lib/python3.14");
+        self.programs.remove("input-remapper-service");
     }
 }
 
@@ -240,7 +265,7 @@ fn status(p: &FakeProbe, id: &str) -> CheckStatus {
     get(&report(p), id).status
 }
 
-const ALL_IDS: [&str; 15] = [
+const ALL_IDS: [&str; 20] = [
     "distro.detected",
     "daemon.installed",
     "daemon.service",
@@ -256,6 +281,11 @@ const ALL_IDS: [&str; 15] = [
     "conflict.openrgb",
     "conflict.clients",
     "session.tray",
+    "remap.installed",
+    "remap.daemon",
+    "remap.dbus",
+    "remap.gestures",
+    "remap.security",
 ];
 
 #[test]
@@ -693,4 +723,104 @@ fn fix_commands_needing_root_are_flagged() {
             }
         }
     }
+}
+
+// ---------- input-remapper ----------
+
+const REMAP_IDS: [&str; 5] = [
+    "remap.installed",
+    "remap.daemon",
+    "remap.dbus",
+    "remap.gestures",
+    "remap.security",
+];
+
+#[test]
+fn remap_checks_are_skipped_without_input_remapper() {
+    let mut p = FakeProbe::healthy();
+    p.without_input_remapper();
+    let r = report(&p);
+    for id in REMAP_IDS {
+        assert_eq!(get(&r, id).status, CheckStatus::Skipped, "{id}");
+    }
+    let fix = get(&r, "remap.installed").fix.clone().unwrap();
+    assert_eq!(fix.commands, ["paru -S input-remapper-git"]);
+    assert!(!fix.requires_root);
+    // Other distros get their package manager.
+    p.file("/etc/os-release", "ID=fedora\n");
+    let fix = get(&report(&p), "remap.installed").fix.clone().unwrap();
+    assert!(fix.commands[0].starts_with("sudo dnf install input-remapper"));
+    assert!(fix.requires_root);
+    // An empty system too.
+    let r = report(&FakeProbe::default());
+    for id in REMAP_IDS {
+        assert_eq!(get(&r, id).status, CheckStatus::Skipped, "{id}");
+    }
+}
+
+#[test]
+fn remap_installed_reports_version() {
+    let r = report(&FakeProbe::healthy());
+    assert!(get(&r, "remap.installed").detail.contains("2.2.1"));
+    // Binary only (no readable package): still installed.
+    let mut p = FakeProbe::healthy();
+    p.remove_prefix("/usr/lib/python3.14");
+    let c = get(&report(&p), "remap.installed").clone();
+    assert_eq!(c.status, CheckStatus::Pass);
+    assert!(c.detail.contains("version unknown"));
+    assert_eq!(status(&p, "remap.gestures"), CheckStatus::Warn);
+}
+
+#[test]
+fn remap_service_inactive_warns_with_enable() {
+    let mut p = FakeProbe::healthy();
+    p.cmd("systemctl is-active input-remapper", false, "inactive\n")
+        .cmd("systemctl is-enabled input-remapper", false, "disabled\n");
+    let c = get(&report(&p), "remap.daemon").clone();
+    assert_eq!(c.status, CheckStatus::Warn);
+    let fix = c.fix.unwrap();
+    assert_eq!(fix.commands, ["sudo systemctl enable --now input-remapper"]);
+    assert!(fix.requires_root);
+    p.cmd("systemctl is-enabled input-remapper", true, "enabled\n");
+    let fix = get(&report(&p), "remap.daemon").fix.clone().unwrap();
+    assert!(fix.commands[0].contains("systemctl start input-remapper"));
+}
+
+#[test]
+fn remap_bus_states() {
+    let mut p = FakeProbe::healthy();
+    p.bus.remap_hello = Some(false);
+    assert_eq!(status(&p, "remap.dbus"), CheckStatus::Fail);
+    p.bus.remap_has_owner = false;
+    p.bus.remap_hello = None;
+    assert_eq!(status(&p, "remap.dbus"), CheckStatus::Warn);
+    p.bus.system_unreachable = Some("no bus".into());
+    assert_eq!(status(&p, "remap.dbus"), CheckStatus::Skipped);
+}
+
+#[test]
+fn remap_gestures_need_the_patched_build() {
+    let mut p = FakeProbe::healthy();
+    p.files.remove(&PathBuf::from(format!(
+        "{IR_PKG}/injection/macros/tasks/gesture.py"
+    )));
+    let c = get(&report(&p), "remap.gestures").clone();
+    assert_eq!(c.status, CheckStatus::Warn);
+    assert!(c.fix.unwrap().commands.is_empty());
+}
+
+#[test]
+fn remap_security_warns_until_hardened() {
+    let mut p = FakeProbe::healthy();
+    p.files.remove(&PathBuf::from(crate::remap_checks::DROP_IN));
+    let c = get(&report(&p), "remap.security").clone();
+    assert_eq!(c.status, CheckStatus::Warn);
+    assert!(c.detail.contains("any local user"));
+    assert!(c.detail.contains("inputremapper.Control.conf"));
+    let fix = c.fix.unwrap();
+    assert!(fix.requires_root);
+    assert!(fix.commands[0].contains("sudo tee /etc/dbus-1/system.d/"));
+    assert!(fix.commands[0].contains("policy user=\"alice\""));
+    assert!(fix.commands[0].contains("deny send_destination=\"inputremapper.Control\""));
+    assert_eq!(fix.commands[1], "sudo systemctl reload dbus");
 }
