@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Developer-only controls for the in-memory mock backend.
 import { useReducer } from "react";
-import type { MockControls } from "../api/mock";
+import { MOCK_IDS, type MockControls } from "../api/mock";
 import type { ErrorKind } from "../bindings/ErrorKind";
 import { useAppState, useStore } from "../store/context";
 
@@ -39,6 +39,14 @@ export function MockToolbar({ controls }: { controls: MockControls }) {
             onChange={(e) => act(() => controls.setPermissionDenied(e.target.checked), true)}
           />
           Permission denied
+        </label>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={flags.disconnected.includes(MOCK_IDS.dockedMouse)}
+            onChange={(e) => act(() => controls.liftFromDock(e.target.checked))}
+          />
+          Lift mouse from dock
         </label>
         <fieldset>
           <legend>Connected</legend>
