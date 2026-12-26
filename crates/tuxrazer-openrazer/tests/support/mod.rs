@@ -36,9 +36,25 @@ pub fn bus_address() -> String {
     BUS.with(Clone::clone)
 }
 
-/// A provider connected to the running test's private bus.
+/// A provider connected to the running test's private bus. Its sysfs root
+/// does not exist, so the host's `/sys` is never read.
 pub fn provider() -> tuxrazer_openrazer::OpenRazerProvider {
-    tuxrazer_openrazer::OpenRazerProvider::with_address(&bus_address())
+    provider_with_sysfs("/nonexistent/tuxrazer-test-sysfs")
+}
+
+/// A provider on the private bus reading docks' `paired_pid` under `root`.
+pub fn provider_with_sysfs(
+    root: impl Into<std::path::PathBuf>,
+) -> tuxrazer_openrazer::OpenRazerProvider {
+    provider_with_source(std::sync::Arc::new(
+        tuxrazer_openrazer::topology::SysfsPairedPid::new(root),
+    ))
+}
+
+pub fn provider_with_source(
+    source: std::sync::Arc<dyn tuxrazer_openrazer::topology::PairedPidSource>,
+) -> tuxrazer_openrazer::OpenRazerProvider {
+    tuxrazer_openrazer::OpenRazerProvider::with_paired_pid_source(Some(&bus_address()), source)
 }
 
 /// Runs `f` on a fresh multi-threaded runtime against a fresh private bus,
@@ -186,6 +202,19 @@ impl FakeDevice {
             xml: HUNTSMAN_XML.into(),
             reads: reads.into_iter().map(|(k, v)| (k.into(), v)).collect(),
         }
+    }
+
+    /// A mouse on the Mouse Dock Pro, as OpenRazer with docked passthrough
+    /// reports it: "(Docked)" name and the dock's VID/PID.
+    pub fn docked_mouse() -> Self {
+        let mut m = Self::mouse();
+        m.reads.insert(
+            "getDeviceName".into(),
+            R::S("Razer Cobra HyperSpeed (Docked)".into()),
+        );
+        m.reads
+            .insert("getVidPid".into(), R::Ai(vec![0x1532, 0x00a4]));
+        m
     }
 
     pub fn dock() -> Self {

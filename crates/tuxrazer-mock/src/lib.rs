@@ -396,7 +396,10 @@ mod tests {
                 id: fixtures::DOCK_ID.into()
             }
         );
-        assert_eq!(p.list_devices().await.unwrap().len(), fixtures::all().len() - 1);
+        assert_eq!(
+            p.list_devices().await.unwrap().len(),
+            fixtures::all().len() - 1
+        );
 
         p.connect(fixtures::mouse_dock_pro());
         assert!(

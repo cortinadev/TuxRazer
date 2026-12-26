@@ -889,3 +889,108 @@ fn concurrent_enumeration_introspects_each_device_once() {
         assert_eq!(fake.calls("Introspect").len(), 2, "{:?}", fake.members());
     });
 }
+
+/// Writes a fake razeraccessory node for the dock with the given `paired_pid`.
+fn fake_sysfs(paired_pid: Option<&str>) -> tempfile::TempDir {
+    let tmp = tempfile::tempdir().unwrap();
+    let node = tmp
+        .path()
+        .join("bus/hid/drivers/razeraccessory/0003:1532:00A4.0007");
+    std::fs::create_dir_all(&node).unwrap();
+    if let Some(v) = paired_pid {
+        std::fs::write(node.join("paired_pid"), v).unwrap();
+        std::fs::write(node.join("paired_slots"), "1:1:00db 2:0:ffff\n").unwrap();
+    }
+    tmp
+}
+
+async fn docked_setup() -> FakeRazer {
+    FakeRazer::start(vec![
+        (HUNTSMAN_SERIAL, FakeDevice::huntsman()),
+        (DOCK_SERIAL, FakeDevice::dock()),
+        (MOUSE_SERIAL, FakeDevice::docked_mouse()),
+    ])
+    .await
+}
+
+#[test]
+fn docked_mouse_links_to_dock_and_reports_paired_pid() {
+    with_private_bus(|| async {
+        let _fake = docked_setup().await;
+        let sysfs = fake_sysfs(Some("00db\n"));
+        let p = provider_with_sysfs(sysfs.path());
+        for _ in 0..2 {
+            // Twice: cached entries must be re-linked from reported values.
+            let devs = p.list_devices().await.unwrap();
+            let m = find(&devs, MOUSE_SERIAL);
+            assert_eq!(m.connection, ConnectionKind::Docked);
+            assert_eq!(m.parent_id.as_deref(), Some(DOCK_SERIAL));
+            assert_eq!(
+                m.vid_pid,
+                Some(VidPid {
+                    vid: 0x1532,
+                    pid: 0x00db
+                })
+            );
+            let d = find(&devs, DOCK_SERIAL);
+            assert_eq!(
+                d.vid_pid,
+                Some(VidPid {
+                    vid: 0x1532,
+                    pid: 0x00a4
+                })
+            );
+            assert_eq!(d.parent_id, None);
+            let h = find(&devs, HUNTSMAN_SERIAL);
+            assert_eq!(h.connection, ConnectionKind::Unknown);
+            assert_eq!(h.parent_id, None);
+        }
+    });
+}
+
+#[test]
+fn docked_mouse_without_readable_paired_pid_has_no_vid_pid() {
+    with_private_bus(|| async {
+        let _fake = docked_setup().await;
+        for sysfs in [
+            fake_sysfs(Some("ffff\n")),
+            fake_sysfs(Some("zz")),
+            fake_sysfs(None),
+        ] {
+            let p = provider_with_sysfs(sysfs.path());
+            let devs = p.list_devices().await.unwrap();
+            let m = find(&devs, MOUSE_SERIAL);
+            assert_eq!(m.parent_id.as_deref(), Some(DOCK_SERIAL));
+            assert_eq!(m.vid_pid, None, "the dock's PID would be misleading");
+        }
+    });
+}
+
+struct StuckSource;
+
+impl tuxrazer_openrazer::topology::PairedPidSource for StuckSource {
+    fn paired_pid(&self, _: VidPid) -> Option<u16> {
+        std::thread::sleep(Duration::from_secs(3));
+        Some(0x00db)
+    }
+}
+
+#[test]
+fn stuck_sysfs_read_does_not_block_enumeration() {
+    with_private_bus(|| async {
+        let _fake = docked_setup().await;
+        let p = provider_with_source(std::sync::Arc::new(StuckSource));
+        let t = Instant::now();
+        let devs = p.list_devices().await.unwrap();
+        assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+        assert_eq!(find(&devs, MOUSE_SERIAL).vid_pid, None);
+        // While the first read is still stuck, no new one is started.
+        let t = Instant::now();
+        p.list_devices().await.unwrap();
+        assert!(
+            t.elapsed() < Duration::from_millis(400),
+            "{:?}",
+            t.elapsed()
+        );
+    });
+}
