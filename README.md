@@ -16,7 +16,7 @@ TuxRazer is an independent project. "Razer" is a trademark of Razer Inc. This pr
 - **Lighting:** per-zone brightness and effects. On multi-zone mice, "All LEDs" is the primary zone and other zones can follow it or keep their own settings.
 - **Docked devices** are grouped under their dock. A docked mouse needs a [locally patched, unofficial OpenRazer](docs/install.md#3-docked-mice-and-the-dpi-button-optional-unofficial-patch).
 - **Button and key remapping** through input-remapper: keys, combinations, macros, disable and MX-Master-style gestures (gestures need a patched input-remapper, and their shortcuts only do something once you bind them in your compositor). The Buttons tab includes a Hyprland helper. See [remapping](docs/remapping.md).
-- **Cobra HyperSpeed DPI button** remappable as separate click and hold inputs (needs the patched OpenRazer; [validated docked, not wired](docs/remapping.md#the-dpi-button-cobra-hyperspeed)).
+- **Cobra HyperSpeed DPI button** remappable as separate click and hold inputs (needs the patched OpenRazer; [driver path validated docked; TuxRazer's UI flow pending; wired untested](docs/remapping.md#the-dpi-button-cobra-hyperspeed)).
 - **Profiles.** Local JSON profiles; applying one writes only the settings that differ from the device's current state.
 - **Diagnostics page.** Read-only checks (daemon, groups, DKMS, modules, sysfs permissions, USB, conflicts, tray, input-remapper) with per-distro fix commands you can copy. TuxRazer never runs them.
 - **Optional product images**, off by default.

@@ -37,7 +37,7 @@ Button and key remapping goes through input-remapper, not OpenRazer (see [remapp
 | Huntsman V2 Tenkeyless, standard keys | Yes | pending |
 | Cobra HyperSpeed, mouse buttons (wired or docked) | Yes | pending |
 | Gestures (patched input-remapper) | Yes | pending |
-| Cobra HyperSpeed **DPI click / DPI hold**, docked in a Mouse Dock Pro (patched OpenRazer) | Yes | **Validated end to end** |
+| Cobra HyperSpeed **DPI click / DPI hold**, docked in a Mouse Dock Pro (patched OpenRazer) | Yes | **Partial** (2026-12-26): driver + input-remapper path validated (driver mode set through the daemon stops firmware DPI cycling; click and hold arrive as `KEY_F23`/`KEY_F24`; a hand-written preset typed its mapped letters with DPI unchanged; mode restored to `0:0`). **TuxRazer UI flow pending** |
 | Cobra HyperSpeed DPI click / DPI hold, wired | Yes | pending; DPI stage cycling is known not to work (see [remapping](remapping.md#the-dpi-button-cobra-hyperspeed)) |
 | Other devices, whatever inputs sysfs reports | n/a | pending |
 

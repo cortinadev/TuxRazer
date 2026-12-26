@@ -2,7 +2,7 @@
 
 TuxRazer is a native Linux app written in Rust, with a [Slint](https://slint.dev) UI. It talks to the OpenRazer daemon over the D-Bus session bus, and the UI renders what that reports. TuxRazer never drives hardware through its own driver. Button and key remapping goes through input-remapper's root service on the system bus.
 
-There is no web engine and no Node.js toolchain. On the maintainer's machine the native app used about 70 MB of memory, against about 250 MB for the earlier WebKitGTK version (one machine, not a benchmark).
+There is no web engine and no Node.js toolchain. In one measurement on the developer's machine with real devices, the native app used about 70 MB of memory (PSS), against about 250 MB for the earlier WebKitGTK version. This is not a benchmark.
 
 ## Components
 

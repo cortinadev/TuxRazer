@@ -10,7 +10,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - A `gesture()` macro patch and PKGBUILD for input-remapper 2.2.1 (`packaging/input-remapper/`).
 - Remap diagnostics, including a warning about input-remapper's permissive D-Bus policy with a hardening drop-in shown as text.
 - Docked devices: connection kind, grouping under the dock, and the paired PID (with a patched, unofficial OpenRazer).
-- Cobra HyperSpeed DPI button remapping as **DPI click** (`KEY_F23`) and **DPI hold** (`KEY_F24`), with the patched OpenRazer: driver mode is on only while a profile uses the button, and TuxRazer cycles DPI stages on a short press while DPI click is unassigned. Validated docked in a Mouse Dock Pro; not validated wired (#24).
+- Cobra HyperSpeed DPI button remapping as **DPI click** (`KEY_F23`) and **DPI hold** (`KEY_F24`), with the patched OpenRazer: driver mode is on only while a profile uses the button, and TuxRazer cycles DPI stages on a short press while DPI click is unassigned. Docked in a Mouse Dock Pro, the driver and input-remapper path is validated and TuxRazer's UI flow is pending; not validated wired (#24).
 - A **Re-apply** banner when the applied remap preset no longer matches the device's input nodes.
 - A Hyprland shortcuts helper with Lua (`hyprland.lua`) and classic `hyprland.conf` formats. TuxRazer does not write config files.
 - Optional product images, **off by default**, downloaded once from the address the OpenRazer daemon reports (only `dl.razerzone.com` or `assets.razerzone.com`) and cached locally; shown in the device header, tinted per zone in the Lighting tab and, for calibrated images, in the Buttons diagram (#26, #27). No images are bundled.

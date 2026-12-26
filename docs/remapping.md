@@ -1,6 +1,6 @@
 # Button and key remapping
 
-> **Mostly untested on hardware.** Only the Cobra HyperSpeed's DPI click and hold, docked in a Mouse Dock Pro with a patched OpenRazer, have been validated end to end. Everything else on this page is covered by automated tests only (fake sysfs, a private test bus, golden preset files and the gesture task's unit tests). The wired Cobra is untested.
+> **Mostly untested on hardware.** For the Cobra HyperSpeed's DPI click and hold, docked in a Mouse Dock Pro with a patched OpenRazer, the driver and input-remapper path has been validated by hand: driver mode, the `KEY_F23`/`KEY_F24` events and a hand-written preset. The same flow driven from TuxRazer's UI (assigning in the Buttons tab, Save and apply, the driver-mode lifecycle, TuxRazer's DPI cycling and the Re-apply banner) is **pending**. Everything else on this page is covered by automated tests only (fake sysfs, a private test bus, golden preset files and the gesture task's unit tests). The wired Cobra is untested.
 
 ## How it works
 
@@ -139,7 +139,7 @@ busctl call inputremapper.Control /inputremapper/Control inputremapper.Control h
 
 ## Limitations
 
-- Untested on hardware except the docked Cobra's DPI button.
+- Untested on hardware, except the driver and input-remapper path of the docked Cobra's DPI button.
 - No autoload and no per-application profiles.
 - Profiles are tied to one device.
 - The config directory setting of input-remapper's service is global: another tool or user can change it. TuxRazer sets it again right before each apply.
