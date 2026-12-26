@@ -4,9 +4,12 @@ import type { ApplyReport } from "../bindings/ApplyReport";
 import type { BackendStatus } from "../bindings/BackendStatus";
 import type { Device } from "../bindings/Device";
 import type { DeviceEvent } from "../bindings/DeviceEvent";
+import type { DeviceRemapState } from "../bindings/DeviceRemapState";
 import type { DeviceState } from "../bindings/DeviceState";
 import type { DiagnosticReport } from "../bindings/DiagnosticReport";
 import type { Profile } from "../bindings/Profile";
+import type { RemapProfile } from "../bindings/RemapProfile";
+import type { RemapStatus } from "../bindings/RemapStatus";
 import type { SettingChange } from "../bindings/SettingChange";
 
 /** Tauri event name carrying a `DeviceEvent` (ipc.rs `DEVICE_EVENT`). */
@@ -24,6 +27,13 @@ export const Commands = {
   deleteProfile: "delete_profile",
   applyProfile: "apply_profile",
   profileFromDevice: "profile_from_device",
+  remapStatus: "remap_status",
+  deviceRemapState: "device_remap_state",
+  listRemapProfiles: "list_remap_profiles",
+  saveRemapProfile: "save_remap_profile",
+  deleteRemapProfile: "delete_remap_profile",
+  applyRemapProfile: "apply_remap_profile",
+  stopRemap: "stop_remap",
 } as const;
 
 export type Unsubscribe = () => void;
@@ -46,5 +56,18 @@ export interface TuxApi {
   applyProfile(profileId: string, deviceId: string): Promise<ApplyReport>;
   /** Builds (but does not save) a profile from the device's current state. */
   profileFromDevice(deviceId: string, name: string): Promise<Profile>;
+  /** Whether input-remapper is installed, running and supports gestures. */
+  remapStatus(): Promise<RemapStatus>;
+  /** Remappable inputs of a device and what TuxRazer currently applies to it. */
+  deviceRemapState(deviceId: string): Promise<DeviceRemapState>;
+  /** Remap profiles for one device, or all of them with `null`. */
+  listRemapProfiles(deviceId: string | null): Promise<RemapProfile[]>;
+  /** Saves (creates or replaces) a remap profile; does not apply it. */
+  saveRemapProfile(profile: RemapProfile): Promise<RemapProfile>;
+  deleteRemapProfile(id: string): Promise<void>;
+  /** Hands the saved profile to input-remapper and starts injecting. */
+  applyRemapProfile(id: string): Promise<DeviceRemapState>;
+  /** Stops whatever TuxRazer applied to the device. */
+  stopRemap(deviceId: string): Promise<DeviceRemapState>;
   onDeviceEvent(handler: (event: DeviceEvent) => void): Unsubscribe;
 }

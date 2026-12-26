@@ -28,6 +28,15 @@ export function createTauriApi(): TuxApi {
     },
     applyProfile: (profileId, deviceId) => call(Commands.applyProfile, { profileId, deviceId }),
     profileFromDevice: (deviceId, name) => call(Commands.profileFromDevice, { deviceId, name }),
+    remapStatus: () => call(Commands.remapStatus),
+    deviceRemapState: (deviceId) => call(Commands.deviceRemapState, { deviceId }),
+    listRemapProfiles: (deviceId) => call(Commands.listRemapProfiles, { deviceId }),
+    saveRemapProfile: (profile) => call(Commands.saveRemapProfile, { profile }),
+    deleteRemapProfile: async (id) => {
+      await call<null>(Commands.deleteRemapProfile, { id });
+    },
+    applyRemapProfile: (id) => call(Commands.applyRemapProfile, { id }),
+    stopRemap: (deviceId) => call(Commands.stopRemap, { deviceId }),
     onDeviceEvent(handler) {
       let unlisten: (() => void) | null = null;
       let cancelled = false;
