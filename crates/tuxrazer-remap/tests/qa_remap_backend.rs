@@ -44,6 +44,7 @@ fn env(addr: &str, gestures: bool) -> Env {
         install_root: home.path().to_path_buf(),
         path_env: None,
         client: ControlClient::with_address(addr).with_timeouts(SHORT, SHORT),
+        device_mode: tuxrazer_remap::DeviceModeClient::with_address(addr).with_timeout(SHORT),
         layout_override: Some("es".into()),
     });
     Env {

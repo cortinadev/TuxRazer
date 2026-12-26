@@ -1508,6 +1508,42 @@ input[type="color"]::-webkit-color-swatch {
 .remap-ok {
   margin: 0;
 }
+/* DPI button (driver mode): state line, notes, stale-preset banner. */
+.driver-mode-state {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.status-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+  transition: background-color var(--t);
+}
+.status-dot.is-on {
+  background: var(--color-accent);
+}
+.driver-mode-notes {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-left: 2px solid var(--color-accent-line);
+  border-radius: var(--radius);
+  background: var(--color-accent-softer);
+}
+.driver-mode-notes p {
+  margin: 0;
+}
+.remap-stale {
+  margin-bottom: 0;
+}
+.dpi-cycle-note {
+  margin: 0;
+}
 .remap-issues {
   margin: 0;
   padding-left: 28px;

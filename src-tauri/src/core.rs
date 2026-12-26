@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Command logic, independent of Tauri so it can be unit-tested with the mock.
 
+use crate::dpi_cycle;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tuxrazer_core::profiles::{
     ProfileStore, check_profile, diff, new_profile_id, now_rfc3339, profile_targets,
@@ -18,6 +20,24 @@ pub struct AppCore {
     remap: RemapService,
     /// Last state seen per device, so the poller emits only real changes.
     last_states: Mutex<HashMap<DeviceId, DeviceState>>,
+    /// TuxRazer's DPI cycling per device (`dpi_cycle`), while a profile
+    /// keeps its DPI button in driver mode without binding DPI click.
+    dpi_cyclers: Mutex<HashMap<DeviceId, Cycler>>,
+}
+
+struct Cycler {
+    hidraw: PathBuf,
+    /// `None` when the node could not be opened (see `note`).
+    task: Option<tokio::task::JoinHandle<()>>,
+    note: dpi_cycle::Note,
+}
+
+impl Drop for Cycler {
+    fn drop(&mut self) {
+        if let Some(t) = &self.task {
+            t.abort();
+        }
+    }
 }
 
 impl AppCore {
@@ -27,6 +47,7 @@ impl AppCore {
             profiles,
             remap: RemapService::new(),
             last_states: Mutex::new(HashMap::new()),
+            dpi_cyclers: Mutex::new(HashMap::new()),
         }
     }
 
@@ -197,7 +218,83 @@ impl AppCore {
 
     pub async fn device_remap_state(&self, device_id: &str) -> TuxResult<DeviceRemapState> {
         let (dev, all) = self.device_and_all(device_id).await?;
-        self.remap.device_state(&dev, &all).await
+        let st = self.remap.device_state(&dev, &all).await?;
+        Ok(self.with_cycle_note(st))
+    }
+
+    /// Starts and stops TuxRazer's DPI cycling to match the remap service
+    /// (after every apply, stop, delete and re-added device). Must run
+    /// inside a tokio runtime.
+    pub fn sync_dpi_cycling(&self) {
+        let targets = self.remap.dpi_cycle_targets();
+        let mut cyclers = self.dpi_cyclers.lock().unwrap_or_else(|e| e.into_inner());
+        cyclers.retain(|id, c| {
+            let finished = c.task.as_ref().is_none_or(|t| t.is_finished());
+            !finished
+                && targets
+                    .iter()
+                    .any(|t| t.device_id == *id && t.hidraw == c.hidraw)
+        });
+        for t in targets {
+            if cyclers.contains_key(&t.device_id) {
+                continue;
+            }
+            let note: dpi_cycle::Note = Arc::default();
+            let task = match dpi_cycle::ReportReader::open(&t.hidraw) {
+                Ok(reader) => Some(tokio::spawn(dpi_cycle::run(
+                    reader,
+                    t.hidraw.clone(),
+                    self.provider.clone(),
+                    t.device_id.clone(),
+                    note.clone(),
+                ))),
+                Err(e) => {
+                    tracing::warn!("Cannot watch the DPI button at {}: {e}", t.hidraw.display());
+                    *note.lock().unwrap_or_else(|p| p.into_inner()) =
+                        Some(dpi_cycle::unreadable_note(&t.hidraw, &e));
+                    None
+                }
+            };
+            cyclers.insert(
+                t.device_id,
+                Cycler {
+                    hidraw: t.hidraw,
+                    task,
+                    note,
+                },
+            );
+        }
+    }
+
+    /// Whether TuxRazer is cycling `device_id`'s DPI now.
+    pub fn dpi_cycling(&self, device_id: &str) -> bool {
+        self.dpi_cyclers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(device_id)
+            .is_some_and(|c| c.task.as_ref().is_some_and(|t| !t.is_finished()))
+    }
+
+    /// Adds the DPI cycler's note (e.g. hidraw not readable) to `st`.
+    fn with_cycle_note(&self, mut st: DeviceRemapState) -> DeviceRemapState {
+        if st.dpi_cycle_note.is_none() && st.driver_mode == Some(true) {
+            st.dpi_cycle_note = self
+                .dpi_cyclers
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(&st.device_id)
+                .and_then(|c| c.note.lock().unwrap_or_else(|p| p.into_inner()).clone());
+        }
+        st
+    }
+
+    /// A device appeared (hotplug, OpenRazer restart): re-asserts driver
+    /// mode if the profile TuxRazer applied to it needs it.
+    pub async fn remap_device_added(&self, device: &Device) -> TuxResult<()> {
+        let all = self.provider.list_devices().await?;
+        let res = self.remap.device_added(device, &all).await;
+        self.sync_dpi_cycling();
+        res.map(|_| ())
     }
 
     pub fn list_remap_profiles(&self, device_id: Option<&str>) -> TuxResult<Vec<RemapProfile>> {
@@ -219,7 +316,9 @@ impl AppCore {
     }
 
     pub async fn delete_remap_profile(&self, id: &str) -> TuxResult<()> {
-        self.remap.delete(id).await
+        let res = self.remap.delete(id).await;
+        self.sync_dpi_cycling();
+        res
     }
 
     /// Only on explicit request: validates, compiles, writes the preset and
@@ -227,12 +326,16 @@ impl AppCore {
     pub async fn apply_remap_profile(&self, id: &str) -> TuxResult<DeviceRemapState> {
         let profile = self.remap.load(id)?;
         let (dev, all) = self.device_and_all(&profile.device_id).await?;
-        self.remap.apply(&profile, &dev, &all).await
+        let res = self.remap.apply(&profile, &dev, &all).await;
+        self.sync_dpi_cycling();
+        res.map(|st| self.with_cycle_note(st))
     }
 
     pub async fn stop_remap(&self, device_id: &str) -> TuxResult<DeviceRemapState> {
         let (dev, all) = self.device_and_all(device_id).await?;
-        self.remap.stop(&dev, &all).await
+        let res = self.remap.stop(&dev, &all).await;
+        self.sync_dpi_cycling();
+        res.map(|st| self.with_cycle_note(st))
     }
 
     /// One read-only polling pass: `StateChanged` for devices whose state
@@ -430,6 +533,9 @@ mod tests {
             path_env: None,
             // Never the real system bus.
             client: ControlClient::with_address("unix:path=/nonexistent/tuxrazer-test-bus"),
+            device_mode: tuxrazer_remap::DeviceModeClient::with_address(
+                "unix:path=/nonexistent/tuxrazer-test-bus",
+            ),
             layout_override: None,
         });
         AppCore::new(Arc::new(MockProvider::new()), Ok(ProfileStore::new(dir))).with_remap(remap)

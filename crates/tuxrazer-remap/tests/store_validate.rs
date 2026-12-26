@@ -43,6 +43,7 @@ fn mouse_inputs() -> Vec<RemapInput> {
         kind: InputKind::MouseButton,
         label: c.into(),
         gesture_capable: g,
+        requires_driver_mode: false,
     })
     .collect()
 }

@@ -19,6 +19,7 @@ Open a device's page and find the **Buttons** section. It appears when TuxRazer 
 
 - **Mice (and docked mice):** mouse buttons only. A docked mouse is remapped through the dock's input device, because that is where its events come from. While a mouse is docked, set up its buttons on the mouse's page; the dock's page links there instead of showing its own Buttons section.
 - **Keyboards:** the standard keys (main block, navigation, keypad, common media keys).
+- **Cobra HyperSpeed DPI button:** two extra inputs, **DPI button (click)** and **DPI button (hold)**, with TuxRazer's patched OpenRazer driver. See [The DPI button](#the-dpi-button-cobra-hyperspeed).
 
 ## Actions
 
@@ -77,6 +78,30 @@ The actions are starting points; change them as you like, then run `hyprctl relo
 
 - Keys other than letters, digits and keys named the same on every layout (arrows, F keys and the like) are suggested as `code:<evdev code + 8>`, so the bind also works on non-US layouts. For example, `KEY_SEMICOLON` becomes `code:47`.
 - AltGr (Right Alt) is never suggested as a modifier. The helper shows a warning instead; use Left Alt.
+
+## The DPI button (Cobra HyperSpeed)
+
+The Cobra HyperSpeed's firmware handles its DPI button itself. With TuxRazer's locally patched OpenRazer driver, the button reaches Linux in the mouse's **driver mode**: a short press arrives as `KEY_F23` (a ~40 ms pulse sent when the press is *released*) and a long press as `KEY_F24` (down about a second into the hold, up at release). In driver mode the firmware stops cycling DPI.
+
+TuxRazer offers the two inputs only when it detects the patched driver:
+
+- **Docked** (paired PID 0x00DB on a Mouse Dock Pro): the dock's interface-0 input advertises `KEY_F23` and `KEY_F24`. Its HID descriptor has no keyboard usages, so only the patch sets them. The keys are read from the dock's interface 1.
+- **Wired** (0x00DA, not yet tested on hardware): the keyboard interface advertises every key anyway, so TuxRazer checks that the loaded razermouse version's DKMS source (`/usr/src/openrazer-driver-<version>/driver/razermouse_driver.c`) carries the patch.
+
+DPI click cannot be a gesture button (nothing arrives until the press is over). DPI hold can, but the gesture only starts about a second into the hold.
+
+Driver mode is set through the OpenRazer daemon (`razer.device.misc.setDeviceMode`), unprivileged, and only for profiles that use the DPI button:
+
+- **Save and apply** with a profile that binds DPI click or DPI hold switches the mouse to driver mode (`3:0`), reads it back, then starts remapping. Applying a profile that binds neither returns it to normal mode (`0:0`) if TuxRazer had switched it.
+- **Stop remapping**, or deleting the applied profile, returns it to normal mode.
+- When the mouse reappears (replug, OpenRazer restart, driver reload) while such a profile is applied, TuxRazer sets driver mode again, because the driver forgets it.
+- While TuxRazer runs and **DPI click is left unassigned**, TuxRazer cycles your DPI stages on a short press, reading the button from the interface's `hidraw` node (read-only, through the uaccess ACL). If it cannot read that node, or on the wired Cobra (whose driver hides the button from `hidraw`), the Buttons section says so.
+
+If TuxRazer quits while a profile keeps the mouse in driver mode, remapping goes on but nothing cycles DPI on a short press. **Stop remapping** in a later session still returns the mouse to normal mode.
+
+### Stale presets
+
+input-remapper matches each mapping to an input node by a hash of the node's capabilities and name. If those change after you apply a profile (for example a driver update adds keys to a node), input-remapper silently stops matching those mappings. TuxRazer compiles the applied profile again for the current nodes and compares it with the preset on disk. When they differ, the Buttons section shows **Re-apply**. TuxRazer never re-applies by itself.
 
 ## Installing input-remapper
 

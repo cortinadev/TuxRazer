@@ -524,3 +524,36 @@ fn device_connection_and_parent() {
     assert_eq!(back.connection, ConnectionKind::Unknown);
     assert_eq!(back.parent_id, None);
 }
+
+#[test]
+fn remap_driver_mode_fields_default() {
+    use tuxrazer_core::remap::*;
+    // JSON from before the DPI-button fields still parses.
+    let input: RemapInput = serde_json::from_value(json!({
+        "code": "BTN_SIDE", "kind": "mouseButton", "label": "Side", "gestureCapable": true
+    }))
+    .unwrap();
+    assert!(!input.requires_driver_mode);
+    let st: DeviceRemapState = serde_json::from_value(json!({
+        "deviceId": "X", "group": null, "inputs": [], "activeProfileId": null,
+        "injectionState": null
+    }))
+    .unwrap();
+    assert_eq!(st.driver_mode, None);
+    assert!(!st.preset_stale);
+    assert_eq!(st.dpi_cycle_note, None);
+    let st = DeviceRemapState {
+        driver_mode: Some(true),
+        preset_stale: true,
+        dpi_cycle_note: Some("n".into()),
+        inputs: vec![RemapInput {
+            requires_driver_mode: true,
+            ..input
+        }],
+        ..st
+    };
+    let v = roundtrip(&st);
+    assert_eq!(v["driverMode"], json!(true));
+    assert_eq!(v["presetStale"], json!(true));
+    assert_eq!(v["inputs"][0]["requiresDriverMode"], json!(true));
+}

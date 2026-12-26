@@ -22,12 +22,14 @@ const side: RemapInput = {
   kind: "mouseButton",
   label: "Side button (back)",
   gestureCapable: true,
+  requiresDriverMode: false,
 };
 const left: RemapInput = {
   code: "BTN_LEFT",
   kind: "mouseButton",
   label: "Left button",
   gestureCapable: false,
+  requiresDriverMode: false,
 };
 const right: RemapInput = { ...left, code: "BTN_RIGHT", label: "Right button" };
 const ready: RemapStatus = {

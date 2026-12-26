@@ -3,6 +3,7 @@
 
 mod commands;
 pub mod core;
+pub mod dpi_cycle;
 mod tray;
 
 use crate::core::AppCore;
@@ -10,9 +11,9 @@ use futures_util::StreamExt;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Emitter, Manager, WindowEvent};
-use tuxrazer_core::DeviceProvider;
 use tuxrazer_core::ipc::{DEVICE_EVENT, PROVIDER_ENV};
 use tuxrazer_core::profiles::ProfileStore;
+use tuxrazer_core::{DeviceEvent, DeviceProvider};
 
 pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -37,6 +38,15 @@ fn spawn_background(app: &tauri::AppHandle, core: Arc<AppCore>) {
     tauri::async_runtime::spawn(async move {
         let mut events = events_core.provider.events();
         while let Some(ev) = events.next().await {
+            if let DeviceEvent::Added { device } = &ev
+                && let Err(e) = events_core.remap_device_added(device).await
+            {
+                tracing::warn!(
+                    "Could not switch {} back to driver mode for its remap profile: {}",
+                    device.name,
+                    e.message
+                );
+            }
             if let Err(e) = handle.emit(DEVICE_EVENT, &ev) {
                 tracing::warn!("Cannot emit device event: {e}");
             }

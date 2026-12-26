@@ -74,7 +74,7 @@ def main() -> int:
     # 1. Every dumped preset, mapping by mapping, strictly.
     for path in sorted(glob.glob(os.path.join(args.dump_dir, "*.json"))):
         base = os.path.basename(path)
-        if base in ("codes.json", "index.json"):
+        if base in ("codes.json", "index.json", "strokes.json"):
             continue
         with open(path) as f:
             raw = json.load(f)

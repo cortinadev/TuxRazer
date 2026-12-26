@@ -14,6 +14,8 @@ pub const EV_REL: u16 = 0x02;
 pub const EV_ABS: u16 = 0x03;
 
 pub const KEY_A: u16 = 0x1e;
+pub const KEY_F23: u16 = 193;
+pub const KEY_F24: u16 = 194;
 pub const KEY_CAMERA: u16 = 0xd4;
 pub const BTN_LEFT: u16 = 0x110;
 pub const BTN_RIGHT: u16 = 0x111;
@@ -94,6 +96,8 @@ mod tests {
         assert_eq!(name(0x110), Some("BTN_LEFT"));
         assert_eq!(name(0x130), Some("BTN_SOUTH"));
         assert_eq!(name(KEY_A), Some("KEY_A"));
+        assert_eq!(name(KEY_F23), Some("KEY_F23"));
+        assert_eq!(name(KEY_F24), Some("KEY_F24"));
     }
 
     #[test]

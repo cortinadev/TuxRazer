@@ -13,6 +13,7 @@ pub mod client;
 pub mod codes;
 pub mod compile;
 pub mod devices;
+pub mod devmode;
 pub mod files;
 pub mod install;
 pub mod layout;
@@ -22,5 +23,6 @@ pub mod sysfs;
 pub mod validate;
 
 pub use client::ControlClient;
+pub use devmode::DeviceModeClient;
 pub use service::{RemapConfig, RemapService};
 pub use store::RemapStore;

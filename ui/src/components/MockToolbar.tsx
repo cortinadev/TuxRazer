@@ -83,6 +83,19 @@ export function MockToolbar({ controls }: { controls: MockControls }) {
             </label>
           ))}
         </fieldset>
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={flags.presetStale}
+            onChange={(e) =>
+              act(() => {
+                controls.setPresetStale(e.target.checked);
+                store.invalidateRemap();
+              })
+            }
+          />
+          Applied remap preset is stale
+        </label>
         <label className="field">
           <span>Fail next write with</span>
           <select

@@ -349,6 +349,40 @@ impl Sysfs {
         })
     }
 
+    /// `/dev/hidrawN` (below the root) of the HID interface `node` belongs
+    /// to, from `<hid>/hidraw/hidrawN`; the node is `<hid>/input/inputM/eventK`.
+    pub fn hidraw_of(&self, node: &EvdevNode) -> Option<PathBuf> {
+        let hid = node.sys_path.parent()?.parent()?.parent()?;
+        let mut names: Vec<String> = fs::read_dir(hid.join("hidraw"))
+            .ok()?
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.starts_with("hidraw"))
+            .collect();
+        names.sort();
+        Some(self.p("dev").join(names.first()?))
+    }
+
+    /// Whether the loaded razermouse module was built from TuxRazer's
+    /// patched source: `/sys/module/razermouse/version` names the DKMS
+    /// tree `/usr/src/openrazer-driver-<version>`, whose razermouse driver
+    /// carries [`crate::devices::RAZERMOUSE_PATCH_MARKER`]. Both are
+    /// world-readable.
+    pub fn razermouse_patched(&self) -> bool {
+        let Some(version) = read_line(&self.p("sys/module/razermouse/version")) else {
+            return false;
+        };
+        let version = version.trim();
+        if version.is_empty() || version.contains('/') || version.contains("..") {
+            return false;
+        }
+        let src = self
+            .p("usr/src")
+            .join(format!("openrazer-driver-{version}"))
+            .join("driver/razermouse_driver.c");
+        fs::read_to_string(src).is_ok_and(|s| s.contains(crate::devices::RAZERMOUSE_PATCH_MARKER))
+    }
+
     /// The sysfs directory owning all evdev nodes of the hardware device with
     /// this VID:PID: the USB device for USB HID, else the HID device itself.
     /// With several such devices, the one whose OpenRazer `device_serial`
