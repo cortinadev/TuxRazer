@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useCallback, useEffect, useId, useState, type SyntheticEvent } from "react";
-import { errorTitle, toTuxError, type TuxApiError } from "../api/errors";
+import { errorMessage, errorTitle, toTuxError, type TuxApiError } from "../api/errors";
 import type { ApplyReport } from "../bindings/ApplyReport";
 import type { Profile } from "../bindings/Profile";
 import { ApplyReportView } from "../components/ApplyReportView";
@@ -14,7 +14,7 @@ function InlineError({ error }: { error: TuxApiError | null }) {
   if (!error) return null;
   return (
     <p className="inline-error" role="alert">
-      <strong>{errorTitle(error.kind)}:</strong> {error.message}
+      <strong>{errorTitle(error.kind)}:</strong> {errorMessage(error)}
     </p>
   );
 }

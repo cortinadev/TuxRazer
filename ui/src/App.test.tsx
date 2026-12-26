@@ -76,7 +76,7 @@ describe("App states", () => {
       "page",
     );
     expect(screen.getByRole("heading", { level: 1, name: "Profiles" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Cobra HyperSpeed/ }));
+    await user.click(screen.getByRole("button", { name: /Cobra HyperSpeed.*wireless receiver/ }));
     expect(screen.getByRole("heading", { level: 1, name: /Cobra/ })).toBeInTheDocument();
     expect(screen.getByLabelText("Battery 72%")).toBeInTheDocument();
   });
@@ -87,7 +87,7 @@ describe("accessibility (axe)", () => {
     const user = userEvent.setup();
     const { container } = renderApp();
     await screen.findByRole("heading", { level: 1, name: /Huntsman/ });
-    await user.click(screen.getByRole("button", { name: /Cobra HyperSpeed/ }));
+    await user.click(screen.getByRole("button", { name: /Cobra HyperSpeed.*wireless receiver/ }));
     await screen.findByRole("region", { name: "Battery" });
     await noAxeViolations(container);
   });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import type { ReactNode } from "react";
 import type { TuxApiError } from "../api/errors";
-import { errorTitle } from "../api/errors";
+import { errorDetail, errorMessage, errorTitle } from "../api/errors";
 import { useAppState, useStore } from "../store/context";
 import { WarnIcon } from "./icons";
 
@@ -110,8 +110,8 @@ export function ErrorNotice({ error, onRetry }: { error: TuxApiError; onRetry?: 
         </>
       }
     >
-      <p>{error.message}</p>
-      <ErrorDetails detail={error.detail} />
+      <p>{errorMessage(error)}</p>
+      <ErrorDetails detail={errorDetail(error)} />
     </Notice>
   );
 }

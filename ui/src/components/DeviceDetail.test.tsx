@@ -73,6 +73,8 @@ describe("capability-driven rendering", () => {
       vidPid: null,
       firmware: null,
       backend: "mock",
+      connection: "unknown",
+      parentId: null,
       capabilities: {
         dpi: null,
         pollRates: [],
@@ -150,9 +152,24 @@ describe("apply flow", () => {
     await user.click(within(poll).getByRole("radio", { name: "125 Hz" }));
     await user.click(within(poll).getByRole("button", { name: "Apply" }));
     const alert = await within(poll).findByRole("alert");
-    expect(alert).toHaveTextContent("Timed out");
+    expect(alert).toHaveTextContent("The device did not acknowledge the command.");
+    expect(alert).not.toHaveTextContent(/disconnect/i);
     expect(within(poll).getByRole("radio", { name: "1 kHz" })).toBeChecked();
     expect(within(poll).getByRole("status")).toHaveTextContent("Not applied");
+    // A timeout is not a disconnect: the device stays usable.
+    expect(screen.queryByText("Device disconnected")).toBeNull();
+  });
+
+  it("keeps the disconnect copy for a real disconnect", async () => {
+    const user = userEvent.setup();
+    const { api } = await renderDevice(MOCK_IDS.keyboard);
+    api.controls.failNextWrite("disconnected");
+    const poll = card("Polling rate");
+    await user.click(within(poll).getByRole("radio", { name: "125 Hz" }));
+    await user.click(within(poll).getByRole("button", { name: "Apply" }));
+    const alert = await within(poll).findByRole("alert");
+    expect(alert).toHaveTextContent("Device disconnected");
+    expect(alert).not.toHaveTextContent("did not acknowledge");
   });
 
   it("applies a lighting effect with its parameters", async () => {

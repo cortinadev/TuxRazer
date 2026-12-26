@@ -22,6 +22,8 @@ export const MOCK_IDS = {
   keyboard: "MOCK-KBD-0001",
   dock: "MOCK-DOCK-0001",
   mouse: "MOCK-MOUSE-0001",
+  /** The Cobra sitting on the Mouse Dock Pro (reached through the dock). */
+  dockedMouse: "MOCK-MOUSE-DOCKED-0001",
 } as const;
 
 export interface MockControls {
@@ -33,6 +35,8 @@ export interface MockControls {
   disconnect(id: string): void;
   /** Plugs a previously disconnected device back in (emits `added`). */
   reconnect(id: string): void;
+  /** Lifts the docked mouse off the dock (true) or puts it back (false). */
+  liftFromDock(lifted: boolean): void;
   /**
    * What the LEDs physically show, per zone. Unlike the reported state, a
    * write to `main` repaints every zone here (as on a real Cobra HyperSpeed,
@@ -71,7 +75,7 @@ const INDIGO = { r: 143, g: 155, b: 255 };
 const AMBER = { r: 255, g: 176, b: 32 };
 
 function seedDevices(): Device[] {
-  return [
+  const devices: Device[] = [
     {
       id: MOCK_IDS.keyboard,
       name: "Huntsman V2 TKL (mock)",
@@ -79,6 +83,8 @@ function seedDevices(): Device[] {
       vidPid: { vid: 0x1532, pid: 0x026b },
       firmware: "v1.0 (mock)",
       backend: "mock",
+      connection: "wired",
+      parentId: null,
       capabilities: {
         dpi: null,
         pollRates: [125, 250, 500, 1000, 2000, 4000, 8000],
@@ -114,6 +120,8 @@ function seedDevices(): Device[] {
       vidPid: { vid: 0x1532, pid: 0x00a4 },
       firmware: null,
       backend: "mock",
+      connection: "wired",
+      parentId: null,
       capabilities: {
         dpi: null,
         pollRates: [],
@@ -145,6 +153,8 @@ function seedDevices(): Device[] {
       vidPid: { vid: 0x1532, pid: 0x00db },
       firmware: "v1.2 (mock)",
       backend: "mock",
+      connection: "wireless",
+      parentId: null,
       capabilities: {
         dpi: { min: 100, max: 26000, step: 50, separateXy: true, maxStages: 5 },
         pollRates: [125, 500, 1000],
@@ -159,6 +169,18 @@ function seedDevices(): Device[] {
       },
     },
   ];
+  const cobra = devices.find((d) => d.id === MOCK_IDS.mouse);
+  if (cobra) {
+    // Same model on the dock: OpenRazer reports it with a "(Docked)" suffix.
+    devices.push({
+      ...clone(cobra),
+      id: MOCK_IDS.dockedMouse,
+      name: "Cobra HyperSpeed (Docked) (mock)",
+      connection: "docked",
+      parentId: MOCK_IDS.dock,
+    });
+  }
+  return devices;
 }
 
 function seedStates(): Record<string, DeviceState> {
@@ -171,7 +193,7 @@ function seedStates(): Record<string, DeviceState> {
     lowBatteryThreshold: null,
     lighting: [],
   };
-  return {
+  const states: Record<string, DeviceState> = {
     [MOCK_IDS.keyboard]: {
       ...empty,
       pollRate: 1000,
@@ -205,6 +227,14 @@ function seedStates(): Record<string, DeviceState> {
       ],
     },
   };
+  const mouse = states[MOCK_IDS.mouse];
+  if (mouse) {
+    states[MOCK_IDS.dockedMouse] = {
+      ...clone(mouse),
+      battery: { percent: 88, charging: true },
+    };
+  }
+  return states;
 }
 
 function seedProfiles(now: string): Profile[] {
@@ -506,6 +536,10 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       flags.disconnected = flags.disconnected.filter((d) => d !== id);
       const device = devices.find((d) => d.id === id);
       if (device && !flags.daemonDown) emit({ kind: "added", device });
+    },
+    liftFromDock(lifted) {
+      if (lifted) controls.disconnect(MOCK_IDS.dockedMouse);
+      else controls.reconnect(MOCK_IDS.dockedMouse);
     },
     failNextWrite(kind) {
       flags.failNext = kind;

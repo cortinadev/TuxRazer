@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import { CONNECTION_LABELS, displayName } from "../lib/connection";
 import { KIND_LABELS, formatVidPid } from "../lib/format";
 import { hasAnyFeature, usableZones, zonesCoveredByMain } from "../lib/capabilities";
+import { Fragment } from "react";
+import type { Device } from "../bindings/Device";
 import type { DeviceEntry } from "../store/appStore";
-import { useStore } from "../store/context";
+import { useAppState, useStore } from "../store/context";
 import { BatteryCard } from "./cards/BatteryCard";
 import { DpiCard } from "./cards/DpiCard";
 import { LightingCard } from "./cards/LightingCard";
@@ -13,10 +16,18 @@ import { ErrorNotice, LoadingCards, Notice, PermissionDenied } from "./StateView
 
 export function DeviceDetail({ entry }: { entry: DeviceEntry }) {
   const store = useStore();
+  const { devices } = useAppState();
   const { device, state, stateError, connected } = entry;
   const caps = device.capabilities;
   const vidPid = formatVidPid(device.vidPid);
   const coveredByMain = zonesCoveredByMain(caps);
+  const name = displayName(device.name);
+  const parent = device.parentId
+    ? devices.find((e) => e.device.id === device.parentId && e.device.id !== device.id)
+    : undefined;
+  const children = devices.filter(
+    (e) => e.device.parentId === device.id && e.device.id !== device.id && e.connected,
+  );
 
   let body;
   if (!hasAnyFeature(caps) || (stateError?.kind === "unsupported" && !state)) {
@@ -82,13 +93,33 @@ export function DeviceDetail({ entry }: { entry: DeviceEntry }) {
           <DeviceIcon kind={device.kind} size={32} />
         </span>
         <div>
-          <h1 id="device-title">{device.name}</h1>
+          <h1 id="device-title" title={name === device.name ? undefined : device.name}>
+            {name}
+          </h1>
           <p className="muted device-meta">
             {KIND_LABELS[device.kind]}
             {vidPid && <> · {vidPid}</>}
             {device.firmware && <> · Firmware {device.firmware}</>}
             {" · "}via {device.backend}
           </p>
+          <ConnectionLine device={device} parent={parent?.device} onSelect={store.select} />
+          {children.length > 0 && (
+            <p className="muted device-connection">
+              Connected devices:{" "}
+              {children.map((c, i) => (
+                <Fragment key={c.device.id}>
+                  {i > 0 && listSeparator(i, children.length)}
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => store.select(c.device.id)}
+                  >
+                    {displayName(c.device.name)}
+                  </button>
+                </Fragment>
+              ))}
+            </p>
+          )}
         </div>
         <span className={`conn conn-${connected ? "on" : "off"}`}>
           {connected ? "Connected" : "Disconnected"}
@@ -115,4 +146,32 @@ export function DeviceDetail({ entry }: { entry: DeviceEntry }) {
       </div>
     </article>
   );
+}
+
+/** Separator before item `i` of `n`, matching `formatList` ("A, B and C"). */
+function listSeparator(i: number, n: number): string {
+  return i === n - 1 ? " and " : ", ";
+}
+
+function ConnectionLine({
+  device,
+  parent,
+  onSelect,
+}: {
+  device: Device;
+  parent: Device | undefined;
+  onSelect: (id: string) => void;
+}) {
+  if (device.connection === "unknown") return null;
+  if (device.connection === "docked" && parent) {
+    return (
+      <p className="muted device-connection">
+        Docked on{" "}
+        <button type="button" className="link-button" onClick={() => onSelect(parent.id)}>
+          {displayName(parent.name)}
+        </button>
+      </p>
+    );
+  }
+  return <p className="muted device-connection">{CONNECTION_LABELS[device.connection]}</p>;
 }

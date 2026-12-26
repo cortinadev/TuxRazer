@@ -1090,3 +1090,34 @@ input[type="color"] {
   color: var(--muted);
   font-size: 12.5px;
 }
+
+/* ------------------------------------------------------------- connections */
+
+.device-children {
+  margin: 2px 0 0 18px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}
+.conn-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 2px;
+  color: var(--muted);
+}
+.device-connection {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.link-button:hover {
+  text-decoration-thickness: 2px;
+}

@@ -11,7 +11,7 @@ describe("AppStore", () => {
     await store.load();
     const s = store.getState();
     expect(s.phase).toBe("ready");
-    expect(s.devices).toHaveLength(3);
+    expect(s.devices).toHaveLength(4);
     expect(s.selectedId).toBe(MOCK_IDS.keyboard);
     expect(s.devices.every((d) => d.state !== null && !d.loadingState)).toBe(true);
   });

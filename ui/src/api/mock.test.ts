@@ -8,10 +8,10 @@ const rejectsWith = async (p: Promise<unknown>, kind: string) => {
 };
 
 describe("mockApi", () => {
-  it("lists the three simulated devices with (mock) names", async () => {
+  it("lists the four simulated devices with (mock) names", async () => {
     const api = createMockApi();
     const devices = await api.listDevices();
-    expect(devices.map((d) => d.kind)).toEqual(["keyboard", "accessory", "mouse"]);
+    expect(devices.map((d) => d.kind)).toEqual(["keyboard", "accessory", "mouse", "mouse"]);
     for (const d of devices) expect(d.name).toMatch(/\(mock\)$/);
     const mouse = devices.find((d) => d.id === MOCK_IDS.mouse);
     expect(mouse?.capabilities.dpi).toMatchObject({ min: 100, max: 26000 });
@@ -89,7 +89,7 @@ describe("mockApi", () => {
     expect(report.checks.find((c) => c.id === "daemon.running")?.status).toBe("fail");
     api.controls.setDaemonDown(false);
     expect(handler).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "backendUp" }));
-    expect(await api.listDevices()).toHaveLength(3);
+    expect(await api.listDevices()).toHaveLength(4);
   });
 
   it("simulates disconnect and reconnect", async () => {
@@ -98,13 +98,43 @@ describe("mockApi", () => {
     const off = api.onDeviceEvent(handler);
     api.controls.disconnect(MOCK_IDS.mouse);
     expect(handler).toHaveBeenCalledWith({ kind: "removed", id: MOCK_IDS.mouse });
-    expect(await api.listDevices()).toHaveLength(2);
+    expect(await api.listDevices()).toHaveLength(3);
     await rejectsWith(api.deviceState(MOCK_IDS.mouse), "disconnected");
     api.controls.reconnect(MOCK_IDS.mouse);
     expect(handler).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "added" }));
     off();
     api.controls.disconnect(MOCK_IDS.mouse);
     expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  it("models connections and a mouse docked on the dock", async () => {
+    const devices = await createMockApi().listDevices();
+    const byId = (id: string) => devices.find((d) => d.id === id);
+    expect(byId(MOCK_IDS.keyboard)).toMatchObject({ connection: "wired", parentId: null });
+    expect(byId(MOCK_IDS.dock)).toMatchObject({ connection: "wired", parentId: null });
+    expect(byId(MOCK_IDS.mouse)).toMatchObject({ connection: "wireless", parentId: null });
+    const docked = byId(MOCK_IDS.dockedMouse);
+    expect(docked).toMatchObject({
+      name: "Cobra HyperSpeed (Docked) (mock)",
+      connection: "docked",
+      parentId: MOCK_IDS.dock,
+      vidPid: { vid: 0x1532, pid: 0x00db },
+    });
+    expect(docked?.capabilities).toEqual(byId(MOCK_IDS.mouse)?.capabilities);
+  });
+
+  it("lifts the mouse from the dock and puts it back", async () => {
+    const api = createMockApi();
+    const handler = vi.fn();
+    api.onDeviceEvent(handler);
+    api.controls.liftFromDock(true);
+    expect(handler).toHaveBeenLastCalledWith({ kind: "removed", id: MOCK_IDS.dockedMouse });
+    expect(api.controls.flags.disconnected).toEqual([MOCK_IDS.dockedMouse]);
+    expect((await api.listDevices()).map((d) => d.id)).not.toContain(MOCK_IDS.dockedMouse);
+    api.controls.liftFromDock(false);
+    const added = handler.mock.lastCall?.[0] as DeviceEvent | undefined;
+    expect(added?.kind === "added" && added.device.id).toBe(MOCK_IDS.dockedMouse);
+    expect((await api.listDevices()).map((d) => d.id)).toContain(MOCK_IDS.dockedMouse);
   });
 
   it("simulates permission denied", async () => {
