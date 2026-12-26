@@ -8,6 +8,8 @@ import {
   actionError,
   defaultGesture,
   gestureUnavailableReason,
+  HYPR_PRESETS,
+  hyprlandLine,
   hyprlandSuggestions,
   injectionLabel,
   macroError,
@@ -193,6 +195,41 @@ describe("Hyprland suggestions", () => {
     expect(lines.map((l) => l.line)).toEqual([
       "bind = SUPER, Tab, exec, your-command",
       "bind = , F13, exec, your-command",
+    ]);
+  });
+
+  it("renders Lua binds for hyprland.lua", () => {
+    const g = defaultGesture();
+    const lines = hyprlandSuggestions(
+      [
+        { input: "BTN_SIDE", action: { kind: "gesture", gesture: g } },
+        { input: "BTN_EXTRA", action: { kind: "keys", combo: ["KEY_F13"] } },
+      ],
+      inputs,
+      "lua",
+    ).map((l) => l.line);
+    expect(lines).toEqual([
+      'hl.bind("SUPER + CTRL + up", hl.dsp.exec_cmd("your-overview-command"))',
+      'hl.bind("SUPER + CTRL + down", hl.dsp.window.float({ action = "toggle" }))',
+      'hl.bind("SUPER + CTRL + left", hl.dsp.focus({ workspace = "e-1" }))',
+      'hl.bind("SUPER + CTRL + right", hl.dsp.focus({ workspace = "e+1" }))',
+      'hl.bind("F13", hl.dsp.exec_cmd("your-command"))',
+    ]);
+  });
+
+  it("renders every preset in both formats", () => {
+    const keys = { mods: "SUPER CTRL", key: "code:47" };
+    expect(HYPR_PRESETS.map((p) => hyprlandLine("lua", keys, p.value))).toEqual([
+      'hl.bind("SUPER + CTRL + code:47", hl.dsp.focus({ workspace = "e+1" }))',
+      'hl.bind("SUPER + CTRL + code:47", hl.dsp.focus({ workspace = "e-1" }))',
+      'hl.bind("SUPER + CTRL + code:47", hl.dsp.exec_cmd("your-overview-command"))',
+      'hl.bind("SUPER + CTRL + code:47", hl.dsp.exec_cmd("your-command"))',
+    ]);
+    expect(HYPR_PRESETS.map((p) => hyprlandLine("conf", keys, p.value))).toEqual([
+      "bind = SUPER CTRL, code:47, workspace, e+1",
+      "bind = SUPER CTRL, code:47, workspace, e-1",
+      "bind = SUPER CTRL, code:47, exec, your-overview-command",
+      "bind = SUPER CTRL, code:47, exec, your-command",
     ]);
   });
 

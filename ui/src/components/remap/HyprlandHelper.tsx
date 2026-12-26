@@ -2,11 +2,41 @@
 import { useId, useState } from "react";
 import type { Binding } from "../../bindings/Binding";
 import type { RemapInput } from "../../bindings/RemapInput";
-import { hyprlandSuggestions, hyprlandWarnings } from "../../lib/remap";
+import {
+  HYPR_FORMATS,
+  HYPR_PRESETS,
+  hyprlandLine,
+  hyprlandSuggestions,
+  hyprlandWarnings,
+  type HyprAction,
+  type HyprFormat,
+} from "../../lib/remap";
+import { Segmented } from "../Segmented";
+
+/** localStorage key of the chosen config syntax. */
+export const HYPR_FORMAT_STORAGE_KEY = "tuxrazer.hyprlandFormat";
+
+function storedFormat(): HyprFormat {
+  try {
+    return localStorage.getItem(HYPR_FORMAT_STORAGE_KEY) === "conf" ? "conf" : "lua";
+  } catch {
+    return "lua";
+  }
+}
+
+function storeFormat(format: HyprFormat) {
+  try {
+    localStorage.setItem(HYPR_FORMAT_STORAGE_KEY, format);
+  } catch {
+    // Not persisted (storage disabled); the choice still applies now.
+  }
+}
 
 /**
- * Suggested `bind =` lines for the combos a profile sends. They are templates
- * for the user to edit and copy; TuxRazer never writes Hyprland's config.
+ * Suggested bind lines for the combos a profile sends, in Lua
+ * (`hyprland.lua`, the default) or classic (`hyprland.conf`) syntax. They are
+ * templates for the user to edit and copy; TuxRazer never writes Hyprland's
+ * config.
  */
 export function HyprlandHelper({
   bindings,
@@ -16,7 +46,8 @@ export function HyprlandHelper({
   inputs: readonly RemapInput[];
 }) {
   const id = useId();
-  const suggestions = hyprlandSuggestions(bindings, inputs);
+  const [format, setFormat] = useState<HyprFormat>(storedFormat);
+  const suggestions = hyprlandSuggestions(bindings, inputs, format);
   const warnings = hyprlandWarnings(bindings, inputs);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState<string | null>(null);
@@ -25,6 +56,15 @@ export function HyprlandHelper({
   if (suggestions.length === 0 && warnings.length === 0) return null;
 
   const lineOf = (key: string, fallback: string) => edits[key] ?? fallback;
+  const file = HYPR_FORMATS.find((f) => f.value === format)?.file ?? "";
+
+  const chooseFormat = (f: HyprFormat) => {
+    setFormat(f);
+    storeFormat(f);
+    // Edited lines are in the other syntax: start again from the templates.
+    setEdits({});
+    setCopied(null);
+  };
 
   const copy = async (key: string, text: string) => {
     try {
@@ -49,9 +89,15 @@ export function HyprlandHelper({
       <div className="card-body">
         <p className="muted small">
           These buttons send key combinations. To make them do something, add lines like these to{" "}
-          <code>~/.config/hypr/hyprland.conf</code>. Edit the action after the key to taste;
-          TuxRazer does not change your configuration.
+          <code>{file}</code>. Edit the action after the key to taste, or pick a preset; TuxRazer
+          does not change your configuration.
         </p>
+        <Segmented
+          legend="Config format"
+          options={HYPR_FORMATS}
+          value={format}
+          onChange={chooseFormat}
+        />
         {warnings.length > 0 && (
           <ul className="hypr-warnings" aria-label="Combos without a suggestion">
             {warnings.map((w) => (
@@ -79,6 +125,23 @@ export function HyprlandHelper({
                       value={value}
                       onChange={(e) => setEdits((m) => ({ ...m, [s.key]: e.target.value }))}
                     />
+                    <select
+                      className="hypr-preset"
+                      aria-label={`Action preset for ${s.source}`}
+                      value=""
+                      onChange={(e) => {
+                        const action = e.target.value as HyprAction | "";
+                        if (!action) return;
+                        setEdits((m) => ({ ...m, [s.key]: hyprlandLine(format, s.keys, action) }));
+                      }}
+                    >
+                      <option value="">Preset…</option>
+                      {HYPR_PRESETS.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
                     <button
                       type="button"
                       className="btn btn-secondary btn-small"
