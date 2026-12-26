@@ -5,7 +5,8 @@
 //! `SNAPSHOT_PHOTO_URL=<url>` sets the URL it came from (photo calibration);
 //! `SNAPSHOT_STATIC=<#hex>` applies that static colour to All LEDs (mock);
 //! `SNAPSHOT_REMAP=mouse|keys` shows a sample Buttons tab (no input-remapper);
-//! `SNAPSHOT_EDIT=<code>[:kind]` opens its binding editor.
+//! `SNAPSHOT_EDIT=<code>[:kind]` opens its binding editor; `SNAPSHOT_HEIGHT`
+//! sets the window height.
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
@@ -29,7 +30,11 @@ fn main() {
         .first()
         .cloned()
         .unwrap_or_else(|| "snapshot.png".into());
-    let (w, h) = (1280u32, 820u32);
+    let h = std::env::var("SNAPSHOT_HEIGHT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(820u32);
+    let w = 1280u32;
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     window.set_size(PhysicalSize::new(w, h));
     slint::platform::set_platform(Box::new(Offscreen(window.clone()))).unwrap();
