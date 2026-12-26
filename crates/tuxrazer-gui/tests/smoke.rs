@@ -30,6 +30,26 @@ fn click(ui: &AppWindow, label: &str) {
     handles[0].invoke_accessible_default_action();
 }
 
+/// A real mouse press and release at the element's centre, as a user clicks.
+/// Accessible actions bypass pointer handling, so they can't catch a control
+/// that needs two clicks.
+fn mouse_click(ui: &AppWindow, handle: &ElementHandle) {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    let pos = handle.absolute_position();
+    let size = handle.size();
+    let position = slint::LogicalPosition::new(pos.x + size.width / 2.0, pos.y + size.height / 2.0);
+    let window = ui.window();
+    window.dispatch_event(WindowEvent::PointerMoved { position });
+    window.dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: PointerEventButton::Left,
+    });
+    window.dispatch_event(WindowEvent::PointerReleased {
+        position,
+        button: PointerEventButton::Left,
+    });
+}
+
 #[test]
 fn window_over_mock_provider() {
     i_slint_backend_testing::init_no_event_loop();
@@ -71,7 +91,9 @@ fn window_over_mock_provider() {
     )
     .next()
     .expect("sidebar row");
-    row.invoke_accessible_default_action();
+    // One real mouse click selects it (regression: overlay FocusScopes used to
+    // swallow the first press, so navigation needed a double click).
+    mouse_click(&ui, &row);
     render_now();
     assert_eq!(ui.get_header().name, "Cobra HyperSpeed (mock)");
     assert_eq!(ui.get_body().current_tab, "performance");
