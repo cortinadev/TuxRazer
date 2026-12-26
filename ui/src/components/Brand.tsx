@@ -1,28 +1,53 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// TuxRazer's own mark: a small line-drawn penguin. Original artwork; it is not
-// derived from, and must not resemble, any vendor logo.
+// TuxRazer's own mark: a penguin wearing a headset, on a dark rounded tile.
+// The same artwork is the app icon (src-tauri/icons/icon.svg) and the
+// favicon. Original artwork; it is not derived from any vendor logo.
 
-export function BrandMark({ size = 26 }: { size?: number }) {
+export function BrandMark({ size = 30 }: { size?: number }) {
   return (
     <svg
       className="brand-mark"
       width={size}
       height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.6}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      viewBox="0 0 512 512"
       aria-hidden="true"
       focusable="false"
     >
-      <path d="M12 2.5c-3.6 0-6 3-6 7.2v4.3c0 4.1 2.7 7.5 6 7.5s6-3.4 6-7.5V9.7c0-4.2-2.4-7.2-6-7.2z" />
-      <path d="M12 10.2c-1.9 0-3 1.7-3 4.1 0 2.6 1.3 4.6 3 4.6s3-2 3-4.6c0-2.4-1.1-4.1-3-4.1z" />
-      <path d="M10.4 6.9h.01M13.6 6.9h.01" strokeWidth={2.2} />
-      <path d="M11 8.4 12 9.3l1-.9" />
-      <path d="M9.2 21.6h1.8M13 21.6h1.8" />
-      <path d="M6 12.2 3.8 15.6M18 12.2l2.2 3.4" />
+      <rect
+        x="22"
+        y="22"
+        width="468"
+        height="468"
+        rx="120"
+        fill="#101415"
+        stroke="#44D62C"
+        strokeWidth="7"
+      />
+      <path
+        d="M137 268 V211 C137 141 189 101 256 101 S375 141 375 211 V268"
+        fill="none"
+        stroke="#44D62C"
+        strokeWidth="22"
+        strokeLinecap="round"
+      />
+      <path
+        d="M137 203 C116 203 105 217 105 235 V252 C105 272 119 286 137 286 Q144 286 144 277 V212 Q144 203 137 203Z M375 203 C396 203 407 217 407 235 V252 C407 272 393 286 375 286 Q368 286 368 277 V212 Q368 203 375 203Z"
+        fill="#44D62C"
+      />
+      <path
+        d="M96 428 C96 367 160 341 160 279 V253 C160 191 201 149 256 149 C311 149 352 191 352 253 V279 C352 341 416 367 416 428"
+        fill="none"
+        stroke="#F5F5F5"
+        strokeWidth="13"
+        strokeLinecap="round"
+      />
+      <ellipse cx="204" cy="236" rx="11" ry="17" fill="#F5F5F5" />
+      <ellipse cx="308" cy="236" rx="11" ry="17" fill="#F5F5F5" />
+      <path d="M213 267 Q256 238 299 267 Q270 296 256 296 Q242 296 213 267Z" fill="#44D62C" />
+      <path
+        d="M149 438 C155 382 215 313 256 313 C297 313 357 382 363 438 Q256 450 149 438Z"
+        fill="#F5F5F5"
+      />
     </svg>
   );
 }
