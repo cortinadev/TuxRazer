@@ -803,6 +803,8 @@ mod tests {
             firmware: None,
             backend: "mock".into(),
             capabilities: caps(),
+            connection: ConnectionKind::Unknown,
+            parent_id: None,
         };
         let mut p = profile("a", "A");
         assert!(profile_targets(&p, &dev));

@@ -86,6 +86,8 @@ fn device() -> Device {
         firmware: Some("v1.0".into()),
         backend: "mock".into(),
         capabilities: caps(),
+        connection: ConnectionKind::Unknown,
+        parent_id: None,
     }
 }
 
@@ -493,4 +495,32 @@ fn tux_error_display_and_builder() {
     assert_eq!(e.to_string(), "Timeout: slow");
     let e = e.with_detail("d");
     assert_eq!(e.detail.as_deref(), Some("d"));
+}
+
+#[test]
+fn device_connection_and_parent() {
+    for (c, s) in [
+        (ConnectionKind::Wired, "wired"),
+        (ConnectionKind::Wireless, "wireless"),
+        (ConnectionKind::Docked, "docked"),
+        (ConnectionKind::Bluetooth, "bluetooth"),
+        (ConnectionKind::Unknown, "unknown"),
+    ] {
+        assert_eq!(serde_json::to_value(c).unwrap(), json!(s));
+        roundtrip(&c);
+    }
+    let mut d = device();
+    d.connection = ConnectionKind::Docked;
+    d.parent_id = Some("XX0000000000002".into());
+    let j = roundtrip(&d);
+    assert_eq!(j["connection"], "docked");
+    assert_eq!(j["parentId"], "XX0000000000002");
+    // Older payloads without the new fields still deserialize.
+    let mut old = serde_json::to_value(device()).unwrap();
+    let obj = old.as_object_mut().unwrap();
+    obj.remove("connection");
+    obj.remove("parentId");
+    let back: Device = serde_json::from_value(old).unwrap();
+    assert_eq!(back.connection, ConnectionKind::Unknown);
+    assert_eq!(back.parent_id, None);
 }

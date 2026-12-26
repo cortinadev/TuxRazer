@@ -2,6 +2,7 @@
 //! `DeviceProvider` backed by the OpenRazer daemon (`org.razer`, session bus).
 
 pub mod mapping;
+pub mod topology;
 
 use async_trait::async_trait;
 use futures_core::stream::BoxStream;
@@ -12,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 use tokio::sync::broadcast;
+use topology::{PairedPidSource, SysfsPairedPid};
 use tuxrazer_core::validate::{validate_change, validate_device_id};
 use tuxrazer_core::*;
 use zbus::Connection;
@@ -28,6 +30,8 @@ pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const BACKOFF_MIN: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(30);
 const WATCH_TICK: Duration = Duration::from_secs(10);
+/// Upper bound for the read-only `paired_pid` sysfs read.
+const SYSFS_TIMEOUT: Duration = Duration::from_millis(500);
 
 pub fn device_path(serial: &str) -> String {
     format!("{ROOT_PATH}/device/{serial}")
@@ -37,6 +41,9 @@ pub fn device_path(serial: &str) -> String {
 struct Cached {
     device: Device,
     intro: Introspection,
+    /// VID/PID as the daemon reports it; for a docked device that is the
+    /// dock's, so `device.vid_pid` is recomputed from it on every refresh.
+    reported_vid_pid: Option<VidPid>,
 }
 
 impl Cached {
@@ -56,6 +63,9 @@ struct Shared {
     refresh_lock: tokio::sync::Mutex<()>,
     tx: broadcast::Sender<DeviceEvent>,
     watcher_started: AtomicBool,
+    paired_pid: Arc<dyn PairedPidSource>,
+    /// Set while a sysfs read runs, so a stuck read never piles up threads.
+    sysfs_busy: Arc<AtomicBool>,
 }
 
 /// OpenRazer backend. Cheap to clone; clones share connection and cache.
@@ -73,16 +83,25 @@ impl Default for OpenRazerProvider {
 impl OpenRazerProvider {
     /// Does no I/O; the bus is contacted lazily.
     pub fn new() -> Self {
-        Self::build(None)
+        Self::build(None, Arc::new(SysfsPairedPid::default()))
     }
 
     /// Uses the bus at `address` (e.g. a private test bus) instead of the
     /// session bus. Does no I/O.
     pub fn with_address(address: &str) -> Self {
-        Self::build(Some(address.to_owned()))
+        Self::build(
+            Some(address.to_owned()),
+            Arc::new(SysfsPairedPid::default()),
+        )
     }
 
-    fn build(address: Option<String>) -> Self {
+    /// Like [`with_address`](Self::with_address) (`None` = session bus), with
+    /// another source for docked devices' paired PID (tests: a fake sysfs).
+    pub fn with_paired_pid_source(address: Option<&str>, source: Arc<dyn PairedPidSource>) -> Self {
+        Self::build(address.map(str::to_owned), source)
+    }
+
+    fn build(address: Option<String>, paired_pid: Arc<dyn PairedPidSource>) -> Self {
         let (tx, _) = broadcast::channel(64);
         Self {
             shared: Arc::new(Shared {
@@ -93,6 +112,8 @@ impl OpenRazerProvider {
                 refresh_lock: tokio::sync::Mutex::new(()),
                 tx,
                 watcher_started: AtomicBool::new(false),
+                paired_pid,
+                sysfs_busy: Arc::new(AtomicBool::new(false)),
             }),
         }
     }
@@ -257,23 +278,75 @@ impl Shared {
             max_dpi: max_dpi.and_then(|v| u32::try_from(v).ok()),
             supported_poll_rates: rates.map(|v| v.into_iter().map(u32::from).collect()),
         };
+        let name = name
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| format!("Razer device {serial}"));
+        let reported_vid_pid = vp.as_deref().and_then(vid_pid);
         Ok(Cached {
             device: Device {
                 id: serial.to_owned(),
-                name: name
-                    .filter(|n| !n.trim().is_empty())
-                    .unwrap_or_else(|| format!("Razer device {serial}")),
+                connection: topology::connection_from_name(&name),
+                parent_id: None,
+                name,
                 kind: kind
                     .as_deref()
                     .map(device_kind)
                     .unwrap_or(DeviceKind::Unknown),
-                vid_pid: vp.as_deref().and_then(vid_pid),
+                vid_pid: reported_vid_pid,
                 firmware: firmware.filter(|f| !f.trim().is_empty()),
                 backend: BACKEND.into(),
                 capabilities: capabilities(&intro, &reads),
             },
             intro,
+            reported_vid_pid,
         })
+    }
+
+    /// Reads the dock's paired PID without ever blocking the caller: the read
+    /// runs on a blocking thread bounded by `SYSFS_TIMEOUT`, and is skipped
+    /// while an earlier one is still stuck. Any failure is `None`.
+    async fn read_paired_pid(&self, dock: VidPid) -> Option<u16> {
+        if self.sysfs_busy.swap(true, Ordering::AcqRel) {
+            return None;
+        }
+        let source = self.paired_pid.clone();
+        let busy = self.sysfs_busy.clone();
+        let task = tokio::task::spawn_blocking(move || {
+            let r = source.paired_pid(dock);
+            busy.store(false, Ordering::Release);
+            r
+        });
+        match tokio::time::timeout(SYSFS_TIMEOUT, task).await {
+            Ok(Ok(pid)) => pid,
+            Ok(Err(_)) => {
+                self.sysfs_busy.store(false, Ordering::Release);
+                None
+            }
+            Err(_) => {
+                tracing::debug!("paired_pid read timed out");
+                None
+            }
+        }
+    }
+
+    /// Recomputes `parent_id` and docked devices' VID/PID from the reported
+    /// values of the whole list.
+    async fn link(&self, entries: &mut [Cached]) {
+        let mut devs: Vec<Device> = entries
+            .iter()
+            .map(|c| Device {
+                vid_pid: c.reported_vid_pid,
+                ..c.device.clone()
+            })
+            .collect();
+        let paired = match topology::paired_pid_query(&devs) {
+            Some(dock) => self.read_paired_pid(dock).await.map(|pid| (dock, pid)),
+            None => None,
+        };
+        topology::link_docked(&mut devs, paired);
+        for (c, d) in entries.iter_mut().zip(devs) {
+            c.device = d;
+        }
     }
 
     /// Re-enumerates devices, reusing cached descriptions.
@@ -282,8 +355,7 @@ impl Shared {
         let serials: Vec<String> = self
             .call(ROOT_PATH, IFACE_DEVICES, "getDevices", &())
             .await?;
-        let mut fresh = BTreeMap::new();
-        let mut order = Vec::new();
+        let mut entries: Vec<Cached> = Vec::new();
         for serial in serials {
             if let Err(e) = validate_device_id(&serial) {
                 tracing::warn!("Skipping device with unusable serial: {}", e.message);
@@ -301,9 +373,17 @@ impl Shared {
                     }
                 },
             };
-            order.push(entry.device.clone());
-            fresh.insert(serial, entry);
+            if entries.iter().any(|c| c.device.id == serial) {
+                continue;
+            }
+            entries.push(entry);
         }
+        self.link(&mut entries).await;
+        let order: Vec<Device> = entries.iter().map(|c| c.device.clone()).collect();
+        let fresh: BTreeMap<String, Cached> = entries
+            .into_iter()
+            .map(|c| (c.device.id.clone(), c))
+            .collect();
         self.seen
             .lock()
             .unwrap_or_else(|e| e.into_inner())

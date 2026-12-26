@@ -163,7 +163,12 @@ async fn profile_for_another_device_is_refused() {
 #[tokio::test]
 async fn profile_from_device_roundtrips_to_no_writes() {
     let (_mock, core, _d) = setup();
-    for id in [fixtures::HUNTSMAN_ID, fixtures::DOCK_ID, fixtures::COBRA_ID] {
+    for id in [
+        fixtures::HUNTSMAN_ID,
+        fixtures::DOCK_ID,
+        fixtures::COBRA_ID,
+        fixtures::COBRA_DOCKED_ID,
+    ] {
         let p = core.profile_from_device(id, "  Snapshot  ").await.unwrap();
         assert_eq!(p.name, "Snapshot");
         assert_eq!(p.device_id.as_deref(), Some(id));
