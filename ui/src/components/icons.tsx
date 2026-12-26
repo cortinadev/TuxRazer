@@ -148,3 +148,28 @@ export const LockIcon = (p: IconProps) => (
     <path d="M8 11V8a4 4 0 0 1 8 0v3" />
   </Svg>
 );
+
+export const PlugIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" />
+  </Svg>
+);
+
+export const WirelessIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4.5 9.5a11 11 0 0 1 15 0M7.5 13a6.5 6.5 0 0 1 9 0M12 17h.01" />
+  </Svg>
+);
+
+export const DockIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 4v8M9 9l3 3 3-3" />
+    <ellipse cx="12" cy="17" rx="8" ry="3" />
+  </Svg>
+);
+
+export const BluetoothIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m7 7 10 10-5 4V3l5 4L7 17" />
+  </Svg>
+);
