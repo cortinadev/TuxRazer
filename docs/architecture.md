@@ -33,7 +33,9 @@ In a plain browser (`pnpm -C ui dev`) the UI uses its own in-memory TypeScript m
 | `crates/tuxrazer-remap` | Remap profile store and validation, sysfs input discovery, preset compiler, input-remapper D-Bus client (`RemapService`). |
 | `crates/tuxrazer-mock` | `MockProvider` with fixtures for Huntsman V2 TKL, Mouse Dock Pro and Cobra HyperSpeed, plus test hooks. |
 | `crates/tuxrazer-diag` | Diagnostics: probes the system (`SystemProbe` trait, real and fake) and builds a `DiagnosticReport` with per-distro `FixHint`s. Never writes or escalates. |
-| `src-tauri` | Tauri shell: `core.rs` (`AppCore`, testable without Tauri), `commands.rs` (thin wrappers), `tray.rs`, background tasks in `lib.rs`. |
+| `crates/tuxrazer-app` | UI-agnostic app layer: `core.rs` (`AppCore`), `images.rs` (opt-in product images), `dpi_cycle.rs`, and the background tasks `forward_events` / `poll_states`, which hand `DeviceEvent`s to a callback. |
+| `crates/tuxrazer-gui` | Native UI in Slint (binary `tuxrazer-gui`), in progress; see [Native UI](#native-ui-slint). |
+| `src-tauri` | Tauri shell over `tuxrazer-app`: `commands.rs` (thin wrappers), `tray.rs`, and `lib.rs`, which forwards app events to the webview. |
 | `ui` | React 19 + Vite UI: Devices, Profiles and Diagnostics views, capability-driven cards, API layer with Tauri and mock implementations. |
 
 ## Data contract
@@ -137,7 +139,7 @@ A profile holds the desired settings and the device it targets (serial, falling 
 
 ## Product images
 
-TuxRazer bundles no vendor images. The OpenRazer daemon reports each device's official image URL (`razer.device.misc.getDeviceImage`); with the user's consent, `src-tauri/src/images.rs` downloads that image once and caches it. The choice is **off by default** and asked once with an inline prompt on the first device page that has an image (Show / Not now); it can be changed later under Diagnostics → Product images. It is stored in `$XDG_CONFIG_HOME/tuxrazer/images.json`. While it is off, the app makes no network request at all and shows its own line-art.
+TuxRazer bundles no vendor images. The OpenRazer daemon reports each device's official image URL (`razer.device.misc.getDeviceImage`); with the user's consent, `crates/tuxrazer-app/src/images.rs` downloads that image once and caches it. The choice is **off by default** and asked once with an inline prompt on the first device page that has an image (Show / Not now); it can be changed later under Diagnostics → Product images. It is stored in `$XDG_CONFIG_HOME/tuxrazer/images.json`. While it is off, the app makes no network request at all and shows its own line-art.
 
 Rules for the download: only `https://dl.razerzone.com/` and `https://assets.razerzone.com/` URLs coming from the daemon (no port, user info or redirects); at most 2 MB within 15 s; only PNG, JPEG or WebP, checked by `Content-Type` and by magic bytes; a generic `TuxRazer/<version>` User-Agent and no other identifying data. HTTP is `ureq` over rustls (ring provider, Mozilla roots). Images are cached in `$XDG_CACHE_HOME/tuxrazer/images/<sha256(url)>.<ext>` and reach the webview as `data:` URIs, which the CSP already allows (`img-src 'self' data:`), so no external host is added to the CSP. A failed download is not retried until the next start or until images are turned on again.
 
@@ -155,3 +157,13 @@ The Buttons diagram uses the photo only when `PHOTO_CALIBRATIONS` in `ui/src/lib
 ## Tray
 
 At startup `tray.rs` asks the session bus whether `org.kde.StatusNotifierWatcher` has an owner (2 s timeout). Only if it does is the tray icon built (menu: Show/Hide, Quit); the build is also guarded against libappindicator failing to load. With a tray, closing the window hides it; without one, closing the window quits so the app cannot become unreachable.
+
+## Native UI (Slint)
+
+`crates/tuxrazer-gui` replaces the webview with a native Slint window that calls `tuxrazer-app` directly, with no IPC. It is being built in phases; until it reaches parity the Tauri app stays the shipped `tuxrazer` binary.
+
+- `ui/*.slint`: the window. `tokens.slint` mirrors `ui/src/styles/tokens.css`.
+- `state.rs`: UI state and transitions, ported from `appStore.ts`. `forms.rs`: card drafts (DPI, polling rate, power). `view.rs`: state to Slint structs. All three are pure and unit-tested.
+- `controller.rs`: device I/O runs on a tokio runtime; tasks update the shared state and ask the UI thread to render through `slint::invoke_from_event_loop`.
+- Backend: winit with FemtoVG, falling back to the software renderer; `SLINT_BACKEND` overrides it. `TUXRAZER_PROVIDER=mock` works as in the Tauri app.
+- Slint is used under GPL-3.0-only (see `packaging/deny.toml`), so `tuxrazer-gui` builds are distributed under GPLv3.
