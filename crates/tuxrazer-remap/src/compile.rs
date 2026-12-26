@@ -13,6 +13,7 @@
 use crate::codes::{self, EV_KEY, OutputClass};
 use crate::devices::DeviceNodes;
 use crate::layout::{Layout, strokes};
+use crate::validate::{check_macro_tasks, macro_task_count};
 use serde::Serialize;
 use tuxrazer_core::remap::*;
 use tuxrazer_core::{ErrorKind, TuxError, TuxResult};
@@ -190,7 +191,9 @@ fn output(b: &Binding, input_kind: InputKind, layout: Option<Layout>) -> TuxResu
                     MacroStep::Text { text } => parts.extend(text_macro(text, layout, &mut t)?),
                 }
             }
-            (parts.join("."), true, MACRO_KEY_SLEEP_MS)
+            let symbol = parts.join(".");
+            check_macro_tasks(macro_task_count(&symbol))?;
+            (symbol, true, MACRO_KEY_SLEEP_MS)
         }
         RemapAction::Gesture { gesture } => (
             gesture_symbol(gesture, &b.input, &mut t),

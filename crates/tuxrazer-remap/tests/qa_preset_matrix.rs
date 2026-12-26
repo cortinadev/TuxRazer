@@ -25,7 +25,9 @@ use tuxrazer_remap::compile::{compile, preset_json};
 use tuxrazer_remap::devices::{DeviceNodes, match_device};
 use tuxrazer_remap::layout::{Layout, Mod, strokes};
 use tuxrazer_remap::sysfs::Sysfs;
-use tuxrazer_remap::validate::{MAX_COMBO_KEYS, MAX_MACRO_STEPS, MAX_TEXT_CHARS, validate_profile};
+use tuxrazer_remap::validate::{
+    MAX_COMBO_KEYS, MAX_MACRO_STEPS, MAX_MACRO_TASKS, MAX_TEXT_CHARS, validate_profile,
+};
 
 fn nodes(id: &str) -> DeviceNodes {
     let fake = FakeSys::desk();
@@ -428,10 +430,28 @@ fn cases() -> Vec<Case> {
         ),
         layout: Some(Layout::Es),
     });
-    // Valid for TuxRazer's validator (one 500-character step), but it
+    // Exactly at TuxRazer's limit: 450 `á` = 900 tasks, which
+    // input-remapper must still parse.
+    v.push(Case {
+        name: "long_macro_at_limit",
+        profile: profile(
+            COBRA_ID,
+            vec![(
+                "BTN_SIDE",
+                RemapAction::Macro {
+                    steps: vec![MacroStep::Text {
+                        text: "á".repeat(MAX_MACRO_TASKS / 2),
+                    }],
+                },
+            )],
+        ),
+        layout: Some(Layout::Es),
+    });
+    // Passes the structural checks (one 500-character step), but it
     // expands to 1000 chained macro tasks: input-remapper 2.2.1's recursive
     // parser raises RecursionError above ~986 tasks and Preset.load drops
-    // the mapping. validate_presets.py expects `known_bug_*` to be rejected.
+    // the mapping. TuxRazer now refuses it at compile time, so it is not
+    // dumped (validate_presets.py expects any `known_bug_*` to be rejected).
     v.push(Case {
         name: "known_bug_long_macro",
         profile: profile(
@@ -462,12 +482,11 @@ fn macro_tasks(symbol: &str) -> usize {
 /// the default recursion limit: 986 chained `key()` tasks.
 const IR_MAX_CHAINED_TASKS: usize = 986;
 
-/// BUG: the validator caps steps (200) and text (500 chars per step) but not
-/// the expanded macro, so a valid profile can compile to a macro
-/// input-remapper cannot parse; the daemon drops it silently and reports
-/// RUNNING.
+/// Was a bug: the validator capped steps (200) and text (500 chars per
+/// step) but not the expanded macro, so a valid profile could compile to a
+/// macro input-remapper cannot parse; the daemon dropped it silently and
+/// reported RUNNING. Now the compiled task count is limited.
 #[test]
-#[ignore = "BUG: validate.rs allows macros that expand past input-remapper's ~986-task parser limit"]
 fn long_macros_are_rejected_before_input_remapper() {
     let c = cases()
         .into_iter()
@@ -477,7 +496,14 @@ fn long_macros_are_rejected_before_input_remapper() {
     let result =
         validate_profile(&c.profile, &n.inputs).and_then(|_| compile(&c.profile, &n, c.layout));
     match result {
-        Err(_) => {}
+        Err(e) => {
+            assert_eq!(e.kind, tuxrazer_core::ErrorKind::Invalid, "{e:?}");
+            assert!(
+                e.message.contains("too long after expansion: 1000 steps"),
+                "{}",
+                e.message
+            );
+        }
         Ok(m) => panic!(
             "accepted a macro of {} tasks (limit ~{IR_MAX_CHAINED_TASKS})",
             macro_tasks(&m[0].output_symbol)
@@ -506,15 +532,16 @@ fn matrix_compiles_and_targets_are_minimal() {
     let mut index = Vec::new();
     for c in cases() {
         let n = nodes(&c.profile.device_id);
-        if !c.name.starts_with("known_bug_") {
-            let m = compile(&c.profile, &n, c.layout).unwrap();
-            for pm in &m {
-                assert!(
-                    macro_tasks(&pm.output_symbol) <= IR_MAX_CHAINED_TASKS,
-                    "{}: macro too long for input-remapper",
-                    c.name
-                );
-            }
+        if c.name.starts_with("known_bug_") {
+            continue;
+        }
+        let m = compile(&c.profile, &n, c.layout).unwrap();
+        for pm in &m {
+            assert!(
+                macro_tasks(&pm.output_symbol) <= IR_MAX_CHAINED_TASKS,
+                "{}: macro too long for input-remapper",
+                c.name
+            );
         }
         validate_profile(&c.profile, &n.inputs)
             .unwrap_or_else(|e| panic!("{}: invalid profile: {e:?}", c.name));

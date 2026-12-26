@@ -744,8 +744,15 @@ fn remap_checks_are_skipped_without_input_remapper() {
         assert_eq!(get(&r, id).status, CheckStatus::Skipped, "{id}");
     }
     let fix = get(&r, "remap.installed").fix.clone().unwrap();
-    assert_eq!(fix.commands, ["paru -S input-remapper-git"]);
-    assert!(!fix.requires_root);
+    assert_eq!(
+        fix.commands,
+        [
+            "paru -S input-remapper",
+            crate::hints::ENABLE_INPUT_REMAPPER
+        ]
+    );
+    assert!(fix.summary.contains("packaging/input-remapper"));
+    assert!(fix.requires_root);
     // Other distros get their package manager.
     p.file("/etc/os-release", "ID=fedora\n");
     let fix = get(&report(&p), "remap.installed").fix.clone().unwrap();
@@ -823,4 +830,25 @@ fn remap_security_warns_until_hardened() {
     assert!(fix.commands[0].contains("policy user=\"alice\""));
     assert!(fix.commands[0].contains("deny send_destination=\"inputremapper.Control\""));
     assert_eq!(fix.commands[1], "sudo systemctl reload dbus");
+}
+
+#[test]
+fn hardening_policy_has_one_source() {
+    use crate::remap_checks::{
+        BUS_NAME, HARDENING_POLICY_TEMPLATE, POLICY_USER_PLACEHOLDER, hardening_policy,
+    };
+    assert_eq!(HARDENING_POLICY_TEMPLATE.matches(BUS_NAME).count(), 3);
+    assert_eq!(
+        HARDENING_POLICY_TEMPLATE
+            .matches(POLICY_USER_PLACEHOLDER)
+            .count(),
+        1
+    );
+    let p = hardening_policy("alice");
+    assert!(p.starts_with("<busconfig><policy context=\"default\"><deny"));
+    assert!(p.contains("<policy user=\"root\">"));
+    assert!(
+        p.contains("<policy user=\"alice\"><allow send_destination=\"inputremapper.Control\"/>")
+    );
+    assert!(!p.contains('\n'), "printed inside a one-line printf");
 }

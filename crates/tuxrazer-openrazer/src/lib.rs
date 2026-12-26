@@ -605,14 +605,15 @@ impl Reader<'_> {
 
 struct WatchState {
     up: Option<bool>,
-    known: BTreeSet<String>,
+    /// Last device list seen, by id (to report additions and changes).
+    known: BTreeMap<String, Device>,
 }
 
 async fn watch(weak: Weak<Shared>) {
     let mut backoff = BACKOFF_MIN;
     let mut state = WatchState {
         up: None,
-        known: BTreeSet::new(),
+        known: BTreeMap::new(),
     };
     loop {
         let Some(shared) = weak.upgrade() else { return };
@@ -720,7 +721,7 @@ async fn set_backend(shared: &Shared, state: &mut WatchState, up: bool) {
         (None, true) => {
             // First observation: seed silently; the UI lists devices itself.
             if let Ok(devs) = shared.refresh().await {
-                state.known = devs.into_iter().map(|d| d.id).collect();
+                state.known = devs.into_iter().map(|d| (d.id.clone(), d)).collect();
             }
         }
         (None, false) => {}
@@ -730,7 +731,7 @@ async fn set_backend(shared: &Shared, state: &mut WatchState, up: bool) {
             sync_devices(shared, state).await;
         }
         (Some(true), false) => {
-            for id in std::mem::take(&mut state.known) {
+            for id in std::mem::take(&mut state.known).into_keys() {
                 shared.emit(DeviceEvent::Removed { id });
             }
             shared.cache().clear();
@@ -747,15 +748,20 @@ async fn set_backend(shared: &Shared, state: &mut WatchState, up: bool) {
 }
 
 /// `device_added`/`device_removed` carry no arguments: diff against the last list.
+///
+/// A known id whose `Device` changed (e.g. a docked mouse gaining its
+/// `parent_id` when the dock is listed later, or a new paired PID) is
+/// emitted as `Added` again; the UI replaces it in place.
 async fn sync_devices(shared: &Shared, state: &mut WatchState) {
     match shared.refresh().await {
         Ok(devs) => {
-            let now: BTreeSet<String> = devs.iter().map(|d| d.id.clone()).collect();
-            for id in state.known.difference(&now) {
+            let now: BTreeMap<String, Device> =
+                devs.iter().map(|d| (d.id.clone(), d.clone())).collect();
+            for id in state.known.keys().filter(|id| !now.contains_key(*id)) {
                 shared.emit(DeviceEvent::Removed { id: id.clone() });
             }
             for d in devs {
-                if !state.known.contains(&d.id) {
+                if state.known.get(&d.id) != Some(&d) {
                     shared.emit(DeviceEvent::Added { device: d });
                 }
             }

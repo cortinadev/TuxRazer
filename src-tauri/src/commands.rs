@@ -115,7 +115,7 @@ pub async fn save_remap_profile(
 
 #[tauri::command]
 pub async fn delete_remap_profile(core: Core<'_>, id: String) -> Result<(), TuxError> {
-    core.delete_remap_profile(&id)
+    core.delete_remap_profile(&id).await
 }
 
 #[tauri::command]

@@ -234,13 +234,21 @@ pub fn gestures(p: &dyn SystemProbe, _ctx: &Ctx) -> DiagnosticCheck {
     )
 }
 
-/// The drop-in that limits `inputremapper.Control` to root and `user`.
+/// Stands for the user name in [`HARDENING_POLICY_TEMPLATE`].
+pub const POLICY_USER_PLACEHOLDER: &str = "YOUR_USER";
+
+/// The single source of the hardening drop-in ([`DROP_IN`]): it limits
+/// `inputremapper.Control` to root and one user. Diagnostics print it with
+/// the user filled in; docs and packaging should reproduce this text.
+pub const HARDENING_POLICY_TEMPLATE: &str = "<busconfig>\
+<policy context=\"default\"><deny send_destination=\"inputremapper.Control\"/></policy>\
+<policy user=\"root\"><allow send_destination=\"inputremapper.Control\"/></policy>\
+<policy user=\"YOUR_USER\"><allow send_destination=\"inputremapper.Control\"/></policy>\
+</busconfig>";
+
+/// [`HARDENING_POLICY_TEMPLATE`] for `user`.
 pub fn hardening_policy(user: &str) -> String {
-    format!(
-        "<busconfig><policy context=\"default\"><deny send_destination=\"{BUS_NAME}\"/></policy>\
-         <policy user=\"root\"><allow send_destination=\"{BUS_NAME}\"/></policy>\
-         <policy user=\"{user}\"><allow send_destination=\"{BUS_NAME}\"/></policy></busconfig>"
-    )
+    HARDENING_POLICY_TEMPLATE.replace(POLICY_USER_PLACEHOLDER, user)
 }
 
 fn hardening_hint(p: &dyn SystemProbe) -> FixHint {

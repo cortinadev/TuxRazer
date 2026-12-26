@@ -218,8 +218,8 @@ impl AppCore {
         self.remap.save(profile, nodes.as_ref())
     }
 
-    pub fn delete_remap_profile(&self, id: &str) -> TuxResult<()> {
-        self.remap.delete(id)
+    pub async fn delete_remap_profile(&self, id: &str) -> TuxResult<()> {
+        self.remap.delete(id).await
     }
 
     /// Only on explicit request: validates, compiles, writes the preset and
@@ -492,9 +492,9 @@ mod tests {
         );
         let status = core.remap_status().await;
         assert!(!status.installed && !status.daemon_running);
-        core.delete_remap_profile(&p.id).unwrap();
+        core.delete_remap_profile(&p.id).await.unwrap();
         assert_eq!(
-            core.delete_remap_profile(&p.id).unwrap_err().kind,
+            core.delete_remap_profile(&p.id).await.unwrap_err().kind,
             ErrorKind::NotFound
         );
     }

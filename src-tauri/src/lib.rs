@@ -125,4 +125,17 @@ mod tests {
         assert_eq!(select_provider(None).name(), "openrazer");
         assert_eq!(select_provider(Some("bogus")).name(), "openrazer");
     }
+
+    /// The remap backend's AccessDenied hint names the drop-in the
+    /// Diagnostics page proposes.
+    #[test]
+    fn hardening_drop_in_is_shared() {
+        assert_eq!(
+            tuxrazer_remap::client::HARDENING_DROP_IN,
+            tuxrazer_diag::HARDENING_DROP_IN
+        );
+        assert!(
+            tuxrazer_remap::client::ACCESS_DENIED_HINT.contains(tuxrazer_diag::HARDENING_DROP_IN)
+        );
+    }
 }
