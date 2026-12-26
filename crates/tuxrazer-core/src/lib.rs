@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! TuxRazer core: data contract and provider trait shared by all backends
-//! and exported to the TypeScript UI.
+//! and the UI.
 
 pub mod images;
 pub mod ipc;

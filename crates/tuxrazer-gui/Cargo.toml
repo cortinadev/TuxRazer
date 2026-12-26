@@ -10,7 +10,7 @@ rust-version = "1.95"
 publish = false
 
 [[bin]]
-name = "tuxrazer-gui"
+name = "tuxrazer"
 path = "src/main.rs"
 
 [dependencies]

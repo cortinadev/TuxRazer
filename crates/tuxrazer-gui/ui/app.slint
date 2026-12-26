@@ -36,7 +36,7 @@ component TopBar inherits Rectangle {
             spacing: Theme.space-3;
             alignment: start;
             Image {
-                source: @image-url("logo.svg");
+                source: @image-url("../../../assets/icons/icon.svg");
                 width: 30px;
                 height: 30px;
                 y: (parent.height - self.height) / 2;
@@ -76,7 +76,7 @@ component TopBar inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "TuxRazer";
-    icon: @image-url("../../../src-tauri/icons/128x128.png");
+    icon: @image-url("../../../assets/icons/128x128.png");
     preferred-width: 1280px;
     preferred-height: 820px;
     min-width: 900px;

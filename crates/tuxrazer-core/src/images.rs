@@ -10,12 +10,10 @@
 
 use crate::types::{ErrorKind, TuxError, TuxResult};
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 /// A device's product image.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DeviceImage {
     /// The image URL the backend reports (an allowed host). The UI keys
     /// per-image calibration data on it.
@@ -26,9 +24,8 @@ pub struct DeviceImage {
 }
 
 /// Whether TuxRazer may download product images.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct ImagePrefs {
     /// Off by default: no network access unless the user turns this on.
     pub enabled: bool,

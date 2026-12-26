@@ -5,22 +5,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 /// Stable device identifier: the OpenRazer serial (or a mock serial).
 pub type DeviceId = String;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct VidPid {
     pub vid: u16,
     pub pid: u16,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum DeviceKind {
     Keyboard,
     Mouse,
@@ -34,9 +31,8 @@ pub enum DeviceKind {
 /// Static description of a device. Capabilities are derived only from what
 /// the backend actually reports (OpenRazer: D-Bus introspection); never from
 /// guesses based on the model name.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct Device {
     pub id: DeviceId,
     pub name: String,
@@ -54,9 +50,8 @@ pub struct Device {
     pub parent_id: Option<DeviceId>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum ConnectionKind {
     Wired,
     /// Through the device's own wireless receiver (dongle).
@@ -68,9 +63,8 @@ pub enum ConnectionKind {
     Unknown,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct Capabilities {
     pub dpi: Option<DpiCaps>,
     /// Supported polling rates in Hz. Empty = polling rate not configurable.
@@ -84,17 +78,15 @@ pub struct Capabilities {
     pub lighting: Vec<LightingZoneCaps>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct RangeU32 {
     pub min: u32,
     pub max: u32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DpiCaps {
     pub min: u32,
     /// From OpenRazer `maxDPI()`.
@@ -107,9 +99,8 @@ pub struct DpiCaps {
     pub max_stages: Option<u8>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum LightingZone {
     /// `razer.device.lighting.chroma` (whole device / matrix).
     Main,
@@ -123,9 +114,8 @@ pub enum LightingZone {
     FullyCharged,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum EffectKind {
     None,
     Static,
@@ -140,9 +130,8 @@ pub enum EffectKind {
     StarlightRandom,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct LightingZoneCaps {
     pub zone: LightingZone,
     /// Only effects whose D-Bus method exists for this zone.
@@ -151,17 +140,15 @@ pub struct LightingZoneCaps {
     pub brightness: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rgb {
     pub r: u8,
     pub g: u8,
     pub b: u8,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum WaveDirection {
     Left,
     Right,
@@ -171,13 +158,12 @@ pub enum WaveDirection {
 /// 1 (fast) – 3 (slow) for starlight. Validated per effect.
 pub type Speed = u8;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[ts(export)]
 pub enum Effect {
     None,
     Static {
@@ -213,35 +199,31 @@ pub enum Effect {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct Dpi {
     pub x: u32,
     pub y: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DpiStages {
     /// 1-based index of the active stage.
     pub active: u8,
     pub stages: Vec<Dpi>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct BatteryState {
     /// 0–100.
     pub percent: f32,
     pub charging: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct ZoneState {
     pub zone: LightingZone,
     /// 0–100, `None` if not readable.
@@ -252,9 +234,8 @@ pub struct ZoneState {
 
 /// Current, readable state. Every field is optional: absent = unsupported or
 /// unreadable right now (e.g. a sleeping wireless device).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DeviceState {
     pub dpi: Option<Dpi>,
     pub dpi_stages: Option<DpiStages>,
@@ -267,13 +248,12 @@ pub struct DeviceState {
 
 /// A single write to the hardware. Always validated against `Capabilities`
 /// (`validate::validate_change`) before reaching a backend.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[ts(export)]
 pub enum SettingChange {
     Dpi { dpi: Dpi },
     DpiStages { stages: DpiStages },
@@ -284,9 +264,8 @@ pub enum SettingChange {
     LowBatteryThreshold { percent: u32 },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum ErrorKind {
     /// Daemon not running / not on the bus.
     BackendUnavailable,
@@ -305,10 +284,9 @@ pub enum ErrorKind {
 
 /// Error returned across the IPC boundary. `message` is user-presentable;
 /// raw backend details (e.g. Python tracebacks) go to `detail`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
 #[serde(rename_all = "camelCase")]
 #[error("{kind:?}: {message}")]
-#[ts(export)]
 pub struct TuxError {
     pub kind: ErrorKind,
     pub message: String,
@@ -331,9 +309,8 @@ impl TuxError {
 
 pub type TuxResult<T> = Result<T, TuxError>;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct BackendStatus {
     pub backend: String,
     pub available: bool,
@@ -341,14 +318,13 @@ pub struct BackendStatus {
     pub detail: Option<String>,
 }
 
-/// Pushed to the UI on the Tauri event `tuxrazer://device-event`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+/// Pushed to the UI by the provider event stream.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
-#[ts(export)]
 pub enum DeviceEvent {
     Added { device: Device },
     Removed { id: DeviceId },
@@ -362,9 +338,8 @@ pub enum DeviceEvent {
 pub const PROFILE_SCHEMA_VERSION: u32 = 1;
 
 /// Persisted as JSON in `$XDG_CONFIG_HOME/tuxrazer/profiles/<id>.json`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct Profile {
     pub schema_version: u32,
     pub id: String,
@@ -380,9 +355,8 @@ pub struct Profile {
     pub updated_at: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct ApplyReport {
     pub applied: Vec<SettingChange>,
     /// Already matching current state: not written.
@@ -390,9 +364,8 @@ pub struct ApplyReport {
     pub failed: Vec<FailedChange>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct FailedChange {
     pub change: SettingChange,
     pub error: TuxError,
@@ -400,9 +373,8 @@ pub struct FailedChange {
 
 // ------------------------------------------------------------- diagnostics
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum CheckStatus {
     Pass,
     Warn,
@@ -410,9 +382,8 @@ pub enum CheckStatus {
     Skipped,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub enum Distro {
     Arch,
     Debian,
@@ -422,18 +393,16 @@ pub enum Distro {
 }
 
 /// Fix instructions are shown to the user and never executed by TuxRazer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct FixHint {
     pub summary: String,
     pub commands: Vec<String>,
     pub requires_root: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DiagnosticCheck {
     /// Stable id, e.g. "daemon.running", "modules.loaded".
     pub id: String,
@@ -443,9 +412,8 @@ pub struct DiagnosticCheck {
     pub fix: Option<FixHint>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DiagnosticReport {
     pub distro: Distro,
     pub checks: Vec<DiagnosticCheck>,
