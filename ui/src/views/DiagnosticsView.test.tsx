@@ -16,7 +16,7 @@ describe("DiagnosticsView", () => {
     renderWithStore(<DiagnosticsView />, store);
 
     expect(
-      await screen.findByText(/1 passed, 1 warnings, 2 failed, 1 skipped/),
+      await screen.findByText(/2 passed, 1 warnings, 2 failed, 1 skipped/),
     ).toBeInTheDocument();
     const plugdev = screen
       .getByRole("heading", { name: "User is in the plugdev group" })

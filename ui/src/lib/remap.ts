@@ -1,0 +1,375 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Pure helpers for remap profiles: limits (mirroring the backend's
+// validation), summaries and Hyprland `bind =` suggestions.
+import type { Binding } from "../bindings/Binding";
+import type { Gesture } from "../bindings/Gesture";
+import type { GestureAction } from "../bindings/GestureAction";
+import type { MacroStep } from "../bindings/MacroStep";
+import type { RemapAction } from "../bindings/RemapAction";
+import type { RemapInput } from "../bindings/RemapInput";
+import type { RemapProfile } from "../bindings/RemapProfile";
+import type { RemapStatus } from "../bindings/RemapStatus";
+import { comboLabel, hyprlandKeys, isKnownCode, keyLabel } from "./evdev";
+
+export const REMAP_SCHEMA_VERSION = 1;
+
+/** Backend limits (crates/tuxrazer-core remap validation). */
+export const LIMITS = {
+  comboMin: 1,
+  comboMax: 6,
+  macroMinSteps: 1,
+  macroMaxSteps: 200,
+  waitMaxMs: 10_000,
+  textMaxChars: 500,
+  thresholdMin: 10,
+  thresholdMax: 300,
+  nameMaxChars: 80,
+} as const;
+
+export const DEFAULT_GESTURE_THRESHOLD = 50;
+
+export type Direction = "up" | "down" | "left" | "right";
+export const DIRECTIONS: readonly Direction[] = ["up", "down", "left", "right"];
+export const DIRECTION_LABELS: Record<Direction, string> = {
+  up: "Swipe up",
+  down: "Swipe down",
+  left: "Swipe left",
+  right: "Swipe right",
+};
+
+const ARROW: Record<Direction, string> = {
+  up: "KEY_UP",
+  down: "KEY_DOWN",
+  left: "KEY_LEFT",
+  right: "KEY_RIGHT",
+};
+
+/** Super+Ctrl+arrow for each direction; the click keeps the button's own action. */
+export function defaultGesture(): Gesture {
+  const keys = (d: Direction): GestureAction => ({
+    kind: "keys",
+    combo: ["KEY_LEFTMETA", "KEY_LEFTCTRL", ARROW[d]],
+  });
+  return {
+    threshold: DEFAULT_GESTURE_THRESHOLD,
+    up: keys("up"),
+    down: keys("down"),
+    left: keys("left"),
+    right: keys("right"),
+    click: { kind: "original" },
+  };
+}
+
+export const LEFT = "BTN_LEFT";
+export const RIGHT = "BTN_RIGHT";
+
+// --------------------------------------------------------------- validation
+
+export function comboError(combo: readonly string[]): string | null {
+  if (combo.length < LIMITS.comboMin) return "Choose at least one key.";
+  if (combo.length > LIMITS.comboMax)
+    return `A combination can have at most ${LIMITS.comboMax} keys.`;
+  if (new Set(combo).size !== combo.length) return "A key appears twice in the combination.";
+  const bad = combo.find((c) => !isKnownCode(c));
+  if (bad) return `Unknown key ${bad}.`;
+  return null;
+}
+
+export function stepError(step: MacroStep): string | null {
+  switch (step.kind) {
+    case "keys":
+      return comboError(step.combo);
+    case "waitMs":
+      if (!Number.isInteger(step.ms) || step.ms < 1 || step.ms > LIMITS.waitMaxMs)
+        return `Waits must be 1–${LIMITS.waitMaxMs} ms.`;
+      return null;
+    case "text":
+      if (step.text.length === 0) return "Type the text to send.";
+      if (step.text.length > LIMITS.textMaxChars)
+        return `Text can be at most ${LIMITS.textMaxChars} characters.`;
+      return null;
+  }
+}
+
+export function macroError(steps: readonly MacroStep[]): string | null {
+  if (steps.length < LIMITS.macroMinSteps) return "Add at least one step.";
+  if (steps.length > LIMITS.macroMaxSteps)
+    return `A macro can have at most ${LIMITS.macroMaxSteps} steps.`;
+  for (const [i, s] of steps.entries()) {
+    const e = stepError(s);
+    if (e) return `Step ${i + 1}: ${e}`;
+  }
+  return null;
+}
+
+function gestureActionError(a: GestureAction): string | null {
+  return a.kind === "keys" ? comboError(a.combo) : null;
+}
+
+export function gestureError(g: Gesture): string | null {
+  if (
+    !Number.isInteger(g.threshold) ||
+    g.threshold < LIMITS.thresholdMin ||
+    g.threshold > LIMITS.thresholdMax
+  )
+    return `The threshold must be ${LIMITS.thresholdMin}–${LIMITS.thresholdMax}.`;
+  for (const slot of [...DIRECTIONS, "click"] as const) {
+    const e = gestureActionError(g[slot]);
+    if (e) return `${slot === "click" ? "Click" : DIRECTION_LABELS[slot]}: ${e}`;
+  }
+  return null;
+}
+
+/** Why a gesture cannot be assigned to this input right now, or null. */
+export function gestureUnavailableReason(
+  input: RemapInput,
+  status: RemapStatus | null,
+): string | null {
+  if (!input.gestureCapable)
+    return input.kind === "key"
+      ? "Gestures need a mouse button: keyboard keys cannot be gesture buttons."
+      : "The left and right buttons cannot be gesture buttons.";
+  if (!status?.installed || !status.daemonRunning)
+    return "Gestures need input-remapper running; see the status above.";
+  if (!status.gesturesSupported)
+    return "Your input-remapper build has no gesture support, so gestures cannot be used.";
+  return null;
+}
+
+export function actionError(action: RemapAction): string | null {
+  switch (action.kind) {
+    case "keys":
+      return comboError(action.combo);
+    case "macro":
+      return macroError(action.steps);
+    case "disable":
+      return null;
+    case "gesture":
+      return gestureError(action.gesture);
+  }
+}
+
+/** True when disabling `input` would leave neither left nor right click working. */
+export function wouldDisableBothClicks(bindings: readonly Binding[], input: string): boolean {
+  if (input !== LEFT && input !== RIGHT) return false;
+  const other = input === LEFT ? RIGHT : LEFT;
+  return bindings.some((b) => b.input === other && b.action.kind === "disable");
+}
+
+export interface ProfileIssue {
+  input: string | null;
+  message: string;
+}
+
+/** Every reason the backend would reject the profile, for the UI to show first. */
+export function profileIssues(
+  profile: RemapProfile,
+  inputs: readonly RemapInput[],
+  status: RemapStatus | null,
+): ProfileIssue[] {
+  const issues: ProfileIssue[] = [];
+  if (!profile.name.trim()) issues.push({ input: null, message: "The profile needs a name." });
+  const seen = new Set<string>();
+  for (const b of profile.bindings) {
+    const input = inputs.find((i) => i.code === b.input);
+    const label = input?.label ?? b.input;
+    if (seen.has(b.input))
+      issues.push({ input: b.input, message: `${label} has more than one binding.` });
+    seen.add(b.input);
+    if (!input) {
+      issues.push({ input: b.input, message: `${b.input} is not an input of this device.` });
+      continue;
+    }
+    const err = actionError(b.action);
+    if (err) issues.push({ input: b.input, message: `${label}: ${err}` });
+    if (b.action.kind === "gesture") {
+      const why = gestureUnavailableReason(input, status);
+      // A stopped daemon does not make the saved profile invalid.
+      if (why && (!input.gestureCapable || status?.gesturesSupported === false))
+        issues.push({ input: b.input, message: `${label}: ${why}` });
+    }
+  }
+  const disabled = (code: string) =>
+    profile.bindings.some((b) => b.input === code && b.action.kind === "disable");
+  if (disabled(LEFT) && disabled(RIGHT))
+    issues.push({
+      input: null,
+      message: "The left and right buttons cannot both be disabled.",
+    });
+  return issues;
+}
+
+// ------------------------------------------------------------------ editing
+
+/** Replaces (or with `null`, removes) the binding of `input`; keeps one per input. */
+export function setBinding(
+  bindings: readonly Binding[],
+  input: string,
+  action: RemapAction | null,
+): Binding[] {
+  if (!action) return bindings.filter((b) => b.input !== input);
+  const next = { input, action };
+  const index = bindings.findIndex((b) => b.input === input);
+  if (index < 0) return [...bindings, next];
+  return bindings.flatMap((b, i) => (b.input !== input ? [b] : i === index ? [next] : []));
+}
+
+export function newProfileId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  if (c && typeof c.randomUUID === "function") return `remap-${c.randomUUID()}`;
+  return `remap-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function newRemapProfile(
+  deviceId: string,
+  name: string,
+  bindings: Binding[] = [],
+  now: Date = new Date(),
+): RemapProfile {
+  const stamp = now.toISOString();
+  return {
+    schemaVersion: REMAP_SCHEMA_VERSION,
+    id: newProfileId(),
+    name: name.trim(),
+    deviceId,
+    bindings,
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+}
+
+/** True when two profiles differ in what the user edits (name, bindings). */
+export function profileChanged(a: RemapProfile, b: RemapProfile): boolean {
+  return a.name !== b.name || JSON.stringify(a.bindings) !== JSON.stringify(b.bindings);
+}
+
+// ---------------------------------------------------------------- summaries
+
+function gestureActionSummary(a: GestureAction): string {
+  switch (a.kind) {
+    case "original":
+      return "original click";
+    case "nothing":
+      return "nothing";
+    case "keys":
+      return comboLabel(a.combo);
+  }
+}
+
+export function actionSummary(action: RemapAction): string {
+  switch (action.kind) {
+    case "keys":
+      return comboLabel(action.combo);
+    case "macro":
+      return `Macro (${action.steps.length} step${action.steps.length === 1 ? "" : "s"})`;
+    case "disable":
+      return "Disabled";
+    case "gesture":
+      return `Gesture: ${DIRECTIONS.map((d) => `${d} ${gestureActionSummary(action.gesture[d])}`).join(", ")}`;
+  }
+}
+
+export function inputLabel(code: string, inputs: readonly RemapInput[]): string {
+  return inputs.find((i) => i.code === code)?.label ?? keyLabel(code);
+}
+
+/** Human text for input-remapper's injection state. */
+export function injectionLabel(state: string | null): {
+  text: string;
+  tone: "ok" | "pending" | "fail" | "idle";
+} {
+  switch (state) {
+    case "RUNNING":
+    case "STARTING":
+      return { text: state === "RUNNING" ? "Active" : "Starting…", tone: "ok" };
+    case "NO_GRAB":
+      return { text: "Could not grab the device", tone: "fail" };
+    case "FAILED":
+    case "UPGRADE_EVDEV":
+      return { text: "Failed", tone: "fail" };
+    case "STOPPED":
+    case "UNKNOWN":
+    case null:
+      return { text: "Not active", tone: "idle" };
+    default:
+      return { text: state, tone: "pending" };
+  }
+}
+
+// ----------------------------------------------------------------- Hyprland
+
+export interface HyprSuggestion {
+  /** Stable key: input + slot + combo, so edits reset when the combo changes. */
+  key: string;
+  /** e.g. "Side button (back) · swipe right". */
+  source: string;
+  line: string;
+}
+
+const DISPATCHERS: Record<Direction, string> = {
+  right: "workspace, e+1",
+  left: "workspace, e-1",
+  up: "togglespecialworkspace",
+  down: "togglefloating",
+};
+
+function suggestion(
+  key: string,
+  source: string,
+  combo: readonly string[],
+  dispatcher: string,
+): HyprSuggestion | null {
+  const k = hyprlandKeys(combo);
+  if (!k) return null;
+  return {
+    key: `${key}:${combo.join("+")}`,
+    source,
+    line: `bind = ${k.mods}, ${k.key}, ${dispatcher}`,
+  };
+}
+
+/** Whether a combo is worth binding in Hyprland (it has a modifier or is a spare key). */
+function bindable(combo: readonly string[]): boolean {
+  return combo.length > 1 || combo.some((c) => /^KEY_F(1[3-9]|2[0-4])$/.test(c));
+}
+
+/**
+ * `bind =` templates for every combo a binding emits: gesture directions and
+ * key bindings. The dispatcher is a starting point the user edits.
+ */
+export function hyprlandSuggestions(
+  bindings: readonly Binding[],
+  inputs: readonly RemapInput[],
+): HyprSuggestion[] {
+  const out: HyprSuggestion[] = [];
+  for (const b of bindings) {
+    const label = inputLabel(b.input, inputs);
+    if (b.action.kind === "keys" && bindable(b.action.combo)) {
+      const s = suggestion(b.input, label, b.action.combo, "exec, your-command");
+      if (s) out.push(s);
+    } else if (b.action.kind === "gesture") {
+      const g = b.action.gesture;
+      for (const d of DIRECTIONS) {
+        const a = g[d];
+        if (a.kind !== "keys") continue;
+        const s = suggestion(
+          `${b.input}:${d}`,
+          `${label} · ${DIRECTION_LABELS[d].toLowerCase()}`,
+          a.combo,
+          DISPATCHERS[d],
+        );
+        if (s) out.push(s);
+      }
+      if (g.click.kind === "keys" && bindable(g.click.combo)) {
+        const s = suggestion(
+          `${b.input}:click`,
+          `${label} · click`,
+          g.click.combo,
+          "exec, your-command",
+        );
+        if (s) out.push(s);
+      }
+    }
+  }
+  return out;
+}

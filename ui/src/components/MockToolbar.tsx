@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Developer-only controls for the in-memory mock backend.
 import { useReducer } from "react";
-import { MOCK_IDS, type MockControls } from "../api/mock";
+import { MOCK_IDS, REMAPPER_MODES, type MockControls, type RemapperMode } from "../api/mock";
 import type { ErrorKind } from "../bindings/ErrorKind";
 import { useAppState, useStore } from "../store/context";
 
@@ -60,6 +60,26 @@ export function MockToolbar({ controls }: { controls: MockControls }) {
                 }
               />
               {nameOf(id)}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset>
+          <legend>input-remapper</legend>
+          {REMAPPER_MODES.map((m) => (
+            <label key={m.value} className="checkbox">
+              <input
+                type="radio"
+                name="mock-remapper"
+                value={m.value}
+                checked={flags.remapper === m.value}
+                onChange={() =>
+                  act(() => {
+                    controls.setRemapper(m.value satisfies RemapperMode);
+                    store.invalidateRemap();
+                  })
+                }
+              />
+              {m.label}
             </label>
           ))}
         </fieldset>
