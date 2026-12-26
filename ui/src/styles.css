@@ -1412,6 +1412,10 @@ input[type="color"] {
   display: flex;
   gap: 6px;
 }
+.hypr-preset {
+  flex: 0 0 auto;
+  max-width: 14em;
+}
 .mono-input {
   flex: 1;
   min-width: 0;

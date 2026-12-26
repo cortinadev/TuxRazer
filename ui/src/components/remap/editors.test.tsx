@@ -12,7 +12,7 @@ import type { RemapStatus } from "../../bindings/RemapStatus";
 import { LIMITS, defaultGesture } from "../../lib/remap";
 import { BindingEditor } from "./BindingEditor";
 import { ComboEditor } from "./ComboEditor";
-import { HyprlandHelper } from "./HyprlandHelper";
+import { HYPR_FORMAT_STORAGE_KEY, HyprlandHelper } from "./HyprlandHelper";
 import { MacroEditor } from "./MacroEditor";
 
 const AXE = { rules: { "color-contrast": { enabled: false } } };
@@ -401,6 +401,7 @@ describe("Hyprland helper", () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
     render(<HyprlandHelper bindings={bindings} inputs={inputs} />);
+    await user.click(screen.getByRole("radio", { name: "Classic (hyprland.conf)" }));
     expect(screen.getByText("~/.config/hypr/hyprland.conf")).toBeInTheDocument();
     const right = screen.getByRole("textbox", { name: "Side button (back) · swipe right" });
     expect(right).toHaveValue("bind = SUPER CTRL, right, workspace, e+1");
@@ -420,6 +421,77 @@ describe("Hyprland helper", () => {
     expect(screen.getByRole("button", { name: /swipe right/ })).toHaveTextContent("Copied");
     await user.click(screen.getByRole("button", { name: "Copy all" }));
     expect(writeText.mock.lastCall?.[0].split("\n")).toHaveLength(5);
+  });
+
+  it("defaults to Lua binds for hyprland.lua and remembers the format", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<HyprlandHelper bindings={bindings} inputs={inputs} />);
+    expect(screen.getByRole("radio", { name: /^Lua/ })).toBeChecked();
+    expect(screen.getByText("~/.config/hypr/hyprland.lua")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Side button (back) · swipe right" })).toHaveValue(
+      'hl.bind("SUPER + CTRL + right", hl.dsp.focus({ workspace = "e+1" }))',
+    );
+    expect(screen.getByRole("textbox", { name: "Side button (back) · swipe left" })).toHaveValue(
+      'hl.bind("SUPER + CTRL + left", hl.dsp.focus({ workspace = "e-1" }))',
+    );
+    expect(screen.getByRole("textbox", { name: "Side button (forward)" })).toHaveValue(
+      'hl.bind("SUPER + Tab", hl.dsp.exec_cmd("your-command"))',
+    );
+    await user.click(screen.getByRole("radio", { name: "Classic (hyprland.conf)" }));
+    expect(localStorage.getItem(HYPR_FORMAT_STORAGE_KEY)).toBe("conf");
+    unmount();
+    render(<HyprlandHelper bindings={bindings} inputs={inputs} />);
+    expect(screen.getByRole("radio", { name: "Classic (hyprland.conf)" })).toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Side button (forward)" })).toHaveValue(
+      "bind = SUPER, Tab, exec, your-command",
+    );
+  });
+
+  it("applies action presets in the chosen format and resets edits on a format change", async () => {
+    const user = userEvent.setup();
+    render(<HyprlandHelper bindings={bindings} inputs={inputs} />);
+    const up = screen.getByRole("textbox", { name: "Side button (back) · swipe up" });
+    const preset = screen.getByRole("combobox", {
+      name: "Action preset for Side button (back) · swipe up",
+    });
+    await user.selectOptions(preset, "Toggle overview (your command)");
+    expect(up).toHaveValue(
+      'hl.bind("SUPER + CTRL + up", hl.dsp.exec_cmd("your-overview-command"))',
+    );
+    expect(preset).toHaveValue("");
+    await user.selectOptions(preset, "Next workspace");
+    expect(up).toHaveValue('hl.bind("SUPER + CTRL + up", hl.dsp.focus({ workspace = "e+1" }))');
+    await user.clear(up);
+    await user.type(up, "custom");
+    await user.click(screen.getByRole("radio", { name: "Classic (hyprland.conf)" }));
+    const upConf = screen.getByRole("textbox", { name: "Side button (back) · swipe up" });
+    expect(upConf).toHaveValue("bind = SUPER CTRL, up, togglespecialworkspace");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Action preset for Side button (back) · swipe up" }),
+      "Previous workspace",
+    );
+    expect(upConf).toHaveValue("bind = SUPER CTRL, up, workspace, e-1");
+  });
+
+  it("keeps the keycode and AltGr rules in Lua", () => {
+    render(
+      <HyprlandHelper
+        bindings={[
+          {
+            input: "BTN_SIDE",
+            action: { kind: "keys", combo: ["KEY_LEFTMETA", "KEY_SEMICOLON"] },
+          },
+          { input: "BTN_EXTRA", action: { kind: "keys", combo: ["KEY_RIGHTALT", "KEY_F1"] } },
+        ]}
+        inputs={inputs}
+      />,
+    );
+    expect(screen.getByRole("textbox", { name: "Side button (back)" })).toHaveValue(
+      'hl.bind("SUPER + code:47", hl.dsp.exec_cmd("your-command"))',
+    );
+    expect(screen.getByRole("list", { name: "Combos without a suggestion" })).toHaveTextContent(
+      /Side button \(forward\):.*AltGr/,
+    );
   });
 
   it("reports clipboard failures", async () => {

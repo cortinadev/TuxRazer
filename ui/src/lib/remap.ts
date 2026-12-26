@@ -352,26 +352,108 @@ export function injectionLabel(state: string | null): {
 
 // ----------------------------------------------------------------- Hyprland
 
+/**
+ * Hyprland config syntax: `lua` is `hyprland.lua` with `hl.bind(...)`
+ * (Hyprland ≥ 0.53), `conf` the classic `hyprland.conf` with `bind = ...`.
+ */
+export type HyprFormat = "lua" | "conf";
+
+export const HYPR_FORMATS: readonly { value: HyprFormat; label: string; file: string }[] = [
+  {
+    value: "lua",
+    label: "Lua (hyprland.lua, Hyprland ≥ 0.53)",
+    file: "~/.config/hypr/hyprland.lua",
+  },
+  { value: "conf", label: "Classic (hyprland.conf)", file: "~/.config/hypr/hyprland.conf" },
+];
+
+/** What a suggested bind does; rendered per format by `hyprlandDispatcher`. */
+export type HyprAction =
+  "workspaceNext" | "workspacePrev" | "overview" | "exec" | "toggleSpecial" | "toggleFloating";
+
+/** Actions offered as presets in the helper, in order. */
+export const HYPR_PRESETS: readonly { value: HyprAction; label: string }[] = [
+  { value: "workspaceNext", label: "Next workspace" },
+  { value: "workspacePrev", label: "Previous workspace" },
+  { value: "overview", label: "Toggle overview (your command)" },
+  { value: "exec", label: "Run a command" },
+];
+
+/**
+ * The dispatcher part of a bind. Lua syntax per the Hyprland wiki's
+ * Dispatchers and Selectors pages: `hl.dsp.focus({ workspace })` with an
+ * `e+1`/`e-1` workspace query, `hl.dsp.exec_cmd(cmd)` and
+ * `hl.dsp.window.float({ action })`. Overview has no built-in dispatcher, so
+ * it is a command placeholder for the user's overview tool.
+ */
+export function hyprlandDispatcher(format: HyprFormat, action: HyprAction): string {
+  if (format === "conf") {
+    switch (action) {
+      case "workspaceNext":
+        return "workspace, e+1";
+      case "workspacePrev":
+        return "workspace, e-1";
+      case "overview":
+        return "exec, your-overview-command";
+      case "exec":
+        return "exec, your-command";
+      case "toggleSpecial":
+        return "togglespecialworkspace";
+      case "toggleFloating":
+        return "togglefloating";
+    }
+  }
+  switch (action) {
+    case "workspaceNext":
+      return 'hl.dsp.focus({ workspace = "e+1" })';
+    case "workspacePrev":
+      return 'hl.dsp.focus({ workspace = "e-1" })';
+    // hl.dsp.workspace.toggle_special() takes a workspace name, so a swipe up
+    // gets the overview placeholder instead.
+    case "overview":
+    case "toggleSpecial":
+      return 'hl.dsp.exec_cmd("your-overview-command")';
+    case "exec":
+      return 'hl.dsp.exec_cmd("your-command")';
+    case "toggleFloating":
+      return 'hl.dsp.window.float({ action = "toggle" })';
+  }
+}
+
+/** One bind line: `bind = MODS, key, …` or `hl.bind("MODS + key", …)`. */
+export function hyprlandLine(
+  format: HyprFormat,
+  keys: { mods: string; key: string },
+  action: HyprAction,
+): string {
+  const dispatcher = hyprlandDispatcher(format, action);
+  if (format === "conf") return `bind = ${keys.mods}, ${keys.key}, ${dispatcher}`;
+  const parts = [...keys.mods.split(" ").filter(Boolean), keys.key];
+  return `hl.bind("${parts.join(" + ")}", ${dispatcher})`;
+}
+
 export interface HyprSuggestion {
   /** Stable key: input + slot + combo, so edits reset when the combo changes. */
   key: string;
   /** e.g. "Side button (back) · swipe right". */
   source: string;
+  /** Modifiers and key of the bind, to re-render the line with a preset. */
+  keys: { mods: string; key: string };
   line: string;
 }
 
-const DISPATCHERS: Record<Direction, string> = {
-  right: "workspace, e+1",
-  left: "workspace, e-1",
-  up: "togglespecialworkspace",
-  down: "togglefloating",
+const DIRECTION_ACTIONS: Record<Direction, HyprAction> = {
+  right: "workspaceNext",
+  left: "workspacePrev",
+  up: "toggleSpecial",
+  down: "toggleFloating",
 };
 
 interface HyprCandidate {
   key: string;
   source: string;
   combo: readonly string[];
-  dispatcher: string;
+  action: HyprAction;
 }
 
 /** Whether a combo is worth binding in Hyprland (it has a modifier or is a spare key). */
@@ -388,12 +470,7 @@ function hyprCandidates(
   for (const b of bindings) {
     const label = inputLabel(b.input, inputs);
     if (b.action.kind === "keys" && bindable(b.action.combo)) {
-      out.push({
-        key: b.input,
-        source: label,
-        combo: b.action.combo,
-        dispatcher: "exec, your-command",
-      });
+      out.push({ key: b.input, source: label, combo: b.action.combo, action: "exec" });
     } else if (b.action.kind === "gesture") {
       const g = b.action.gesture;
       for (const d of DIRECTIONS) {
@@ -403,7 +480,7 @@ function hyprCandidates(
           key: `${b.input}:${d}`,
           source: `${label} · ${DIRECTION_LABELS[d].toLowerCase()}`,
           combo: a.combo,
-          dispatcher: DISPATCHERS[d],
+          action: DIRECTION_ACTIONS[d],
         });
       }
       if (g.click.kind === "keys" && bindable(g.click.combo)) {
@@ -411,7 +488,7 @@ function hyprCandidates(
           key: `${b.input}:click`,
           source: `${label} · click`,
           combo: g.click.combo,
-          dispatcher: "exec, your-command",
+          action: "exec",
         });
       }
     }
@@ -420,12 +497,14 @@ function hyprCandidates(
 }
 
 /**
- * `bind =` templates for every combo a binding emits: gesture directions and
- * key bindings. The dispatcher is a starting point the user edits.
+ * Bind templates for every combo a binding emits: gesture directions and key
+ * bindings. The dispatcher is a starting point the user edits. Classic
+ * `hyprland.conf` syntax unless `format` says otherwise.
  */
 export function hyprlandSuggestions(
   bindings: readonly Binding[],
   inputs: readonly RemapInput[],
+  format: HyprFormat = "conf",
 ): HyprSuggestion[] {
   const out: HyprSuggestion[] = [];
   for (const c of hyprCandidates(bindings, inputs)) {
@@ -434,7 +513,8 @@ export function hyprlandSuggestions(
     out.push({
       key: `${c.key}:${c.combo.join("+")}`,
       source: c.source,
-      line: `bind = ${k.mods}, ${k.key}, ${c.dispatcher}`,
+      keys: k,
+      line: hyprlandLine(format, k, c.action),
     });
   }
   return out;
