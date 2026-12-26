@@ -55,7 +55,9 @@ package() {
     "$pkgdir/usr/share/applications/$_appid.desktop"
   install -Dm644 "packaging/linux/$_appid.metainfo.xml" \
     "$pkgdir/usr/share/metainfo/$_appid.metainfo.xml"
-  for size in 32x32 128x128; do
+  install -Dm644 src-tauri/icons/icon.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/$_appid.svg"
+  for size in 32x32 64x64 128x128; do
     if [[ -f "src-tauri/icons/$size.png" ]]; then
       install -Dm644 "src-tauri/icons/$size.png" \
         "$pkgdir/usr/share/icons/hicolor/$size/apps/$_appid.png"
