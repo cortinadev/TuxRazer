@@ -20,6 +20,7 @@ pkgbase = tuxrazer
 	depends = libxi
 	depends = libxrandr
 	optdepends = openrazer-daemon: device backend
+	options = !lto
 	source = tuxrazer::git+https://github.com/cortinadev/TuxRazer.git#tag=v0.1.0-rc.1
 	sha256sums = SKIP
 

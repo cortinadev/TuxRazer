@@ -24,6 +24,9 @@ depends=('gcc-libs' 'glibc' 'fontconfig' 'freetype2' 'libxkbcommon' 'wayland'
          'libglvnd' 'libx11' 'libxcursor' 'libxi' 'libxrandr')
 makedepends=('git' 'rust')
 optdepends=('openrazer-daemon: device backend')
+# makepkg's -flto=auto turns ring's C objects into GCC LTO bitcode, which
+# rust-lld cannot link. Cargo's own LTO (Cargo.toml release profile) stays.
+options=('!lto')
 source=("$pkgname::git+$url.git#tag=$_tag")
 sha256sums=('SKIP')
 
