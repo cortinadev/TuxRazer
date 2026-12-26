@@ -1,0 +1,326 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import { Icon, Button, NavItem, TabButton, Notice } from "widgets.slint";
+import { Sidebar } from "sidebar.slint";
+import { DeviceHeader, DpiCard, PollRateCard, BatteryCard, PowerCard, ComingSoon, LoadingCards } from "device.slint";
+import { DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, HeaderView, BodyView, DpiView, StageChip, PollView, PollOption, BatteryView, PowerView } from "types.slint";
+
+export { Theme, DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, HeaderView, BodyView, DpiView, StageChip, PollView, PollOption, BatteryView, PowerView }
+
+component TopBar inherits Rectangle {
+    in property <int> view;
+    in property <bool> simulated;
+    callback navigate(int);
+    height: Theme.topbar-h;
+    background: Theme.bg;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+    HorizontalLayout {
+        padding-left: Theme.space-5;
+        padding-right: Theme.space-5;
+        spacing: Theme.space-2;
+        HorizontalLayout {
+            width: Theme.sidebar-w - Theme.space-5;
+            spacing: Theme.space-3;
+            alignment: start;
+            Image {
+                source: @image-url("logo.svg");
+                width: 30px;
+                height: 30px;
+                y: (parent.height - self.height) / 2;
+                accessible-role: none;
+            }
+            Text {
+                text: "TuxRazer";
+                font-size: Theme.text-lg;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-2;
+            alignment: start;
+            accessible-role: tab-list;
+            accessible-label: "Main";
+            NavItem { text: "Devices"; icon: "devices"; current: view == 0; clicked => { root.navigate(0); } }
+            NavItem { text: "Profiles"; icon: "profiles"; current: view == 1; clicked => { root.navigate(1); } }
+            NavItem { text: "Diagnostics"; icon: "diagnostics"; current: view == 2; clicked => { root.navigate(2); } }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if simulated: Rectangle {
+            y: (parent.height - self.height) / 2;
+            height: 24px;
+            width: chip.preferred-width + 18px;
+            border-radius: Theme.radius-pill;
+            border-width: 1px;
+            border-color: Theme.border-strong;
+            accessible-role: AccessibleRole.text;
+            accessible-label: "Simulated: devices and settings are simulated in memory";
+            chip := Text { text: "Simulated"; font-size: Theme.text-xs; font-weight: 600; color: Theme.text-muted; }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "TuxRazer";
+    icon: @image-url("logo.svg");
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    min-width: 900px;
+    min-height: 600px;
+    background: Theme.bg;
+    default-font-size: Theme.text-md;
+
+    // Shell
+    in-out property <int> view;
+    in property <bool> simulated;
+    in property <DaemonView> daemon;
+    in property <BannerView> banner;
+    // Sidebar
+    in property <[DeviceRow]> devices;
+    in property <bool> devices-loading;
+    in property <bool> backend-down;
+    in property <int> device-count;
+    // Main area
+    in property <PageView> page;
+    in property <HeaderView> header;
+    in property <[ChildLink]> children;
+    in property <image> photo;
+    in property <BodyView> body;
+    in property <[TabItem]> tabs;
+    in property <DpiView> dpi;
+    in property <[StageChip]> dpi-stages;
+    in property <PollView> poll;
+    in property <[PollOption]> poll-options;
+    in property <BatteryView> battery;
+    in property <PowerView> power;
+
+    callback navigate(int);
+    callback select-device(string);
+    callback select-tab(string);
+    callback reload();
+    callback retry-device();
+    callback dpi-select-stage(int);
+    callback dpi-set-axis(int, float);
+    callback dpi-text-edited(int, string);
+    callback dpi-text-committed(int, string);
+    callback dpi-set-locked(bool);
+    callback dpi-apply();
+    callback dpi-revert();
+    callback poll-select(int);
+    callback poll-apply();
+    callback poll-revert();
+    callback power-set-idle(float);
+    callback power-set-threshold(float);
+    callback power-apply();
+    callback power-revert();
+
+    VerticalLayout {
+        TopBar {
+            view: root.view;
+            simulated: root.simulated;
+            navigate(v) => { root.navigate(v); }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            Sidebar {
+                devices: root.devices;
+                loading: root.devices-loading;
+                backend-down: root.backend-down;
+                count: root.device-count;
+                daemon: root.daemon;
+                select(id) => { root.select-device(id); }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                accessible-role: main;
+                ScrollView {
+                    content-width: self.visible-width;
+                    content-height: max(self.visible-height, content.preferred-height);
+                    content := VerticalLayout {
+                        padding: Theme.space-8;
+                        padding-top: Theme.space-6;
+                        spacing: Theme.space-5;
+                        alignment: start;
+
+                        if banner.shown: Notice {
+                            title: "OpenRazer backend unavailable.";
+                            tone: "warn";
+                            body: banner.detail;
+                            Button { text: "Retry"; clicked => { root.reload(); } }
+                            Button { text: "Open diagnostics"; clicked => { root.navigate(2); } }
+                        }
+
+                        if page.kind == "loading": LoadingCards { }
+                        if page.kind == "backend-down": Notice {
+                            title: "Waiting for the backend";
+                            body: "Devices appear here once the OpenRazer daemon is reachable. TuxRazer reconnects automatically when it comes back.";
+                        }
+                        if page.kind == "permission": Notice {
+                            title: "Permission denied";
+                            tone: "fail";
+                            body: page.message;
+                            note: "On most distributions your user must belong to the plugdev group. TuxRazer never asks for root; Diagnostics lists the commands for you to run yourself.";
+                            Button { text: "Show how to fix"; clicked => { root.navigate(2); } }
+                        }
+                        if page.kind == "error": Notice {
+                            title: page.title;
+                            tone: "fail";
+                            body: page.message;
+                            detail: page.detail;
+                            Button { text: "Retry"; clicked => { root.reload(); } }
+                            Button { text: "Open diagnostics"; clicked => { root.navigate(2); } }
+                        }
+                        if page.kind == "empty": Notice {
+                            title: "No devices found";
+                            body: "Plug in a supported device. If it is already connected, the kernel driver or the daemon may not recognize it yet.";
+                            Button { text: "Scan again"; clicked => { root.reload(); } }
+                            Button { text: "Open diagnostics"; clicked => { root.navigate(2); } }
+                        }
+                        if page.kind == "select": Text { text: "Select a device."; color: Theme.text-muted; }
+                        if page.kind == "profiles": ComingSoon { what: "Profiles"; }
+                        if page.kind == "diagnostics": ComingSoon { what: "Diagnostics"; }
+
+                        if page.kind == "device": DeviceHeader {
+                            header: root.header;
+                            children: root.children;
+                            photo: root.photo;
+                            select(id) => { root.select-device(id); }
+                        }
+                        if page.kind == "device": Rectangle {
+                            body-layout := VerticalLayout {
+                                spacing: Theme.space-5;
+                                opacity: header.connected ? 1 : 0.45;
+                                if body.kind == "unsupported": Notice {
+                                    title: "Not configurable yet";
+                                    tone: "warn";
+                                    body: "This device was detected, but the backend reports no settings TuxRazer can change. It may need a newer OpenRazer version, or the feature is not exposed over D-Bus.";
+                                }
+                                if body.kind == "permission": Notice {
+                                    title: "Permission denied";
+                                    tone: "fail";
+                                    body: body.message;
+                                    note: "On most distributions your user must belong to the plugdev group. TuxRazer never asks for root; Diagnostics lists the commands for you to run yourself.";
+                                    Button { text: "Show how to fix"; clicked => { root.navigate(2); } }
+                                }
+                                if body.kind == "loading": LoadingCards { }
+                                if body.kind == "error": Notice {
+                                    title: body.title;
+                                    tone: "fail";
+                                    body: body.message;
+                                    detail: body.detail;
+                                    Button { text: "Retry"; clicked => { root.retry-device(); } }
+                                    Button { text: "Open diagnostics"; clicked => { root.navigate(2); } }
+                                }
+                                if body.kind == "tabs": Rectangle {
+                                    height: 44px;
+                                    accessible-role: tab-list;
+                                    accessible-label: "Device settings";
+                                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        spacing: Theme.space-2;
+                                        for t in root.tabs: TabButton {
+                                            text: t.label;
+                                            icon: t.icon;
+                                            current: body.current-tab == t.id;
+                                            clicked => { root.select-tab(t.id); }
+                                        }
+                                    }
+                                }
+                                if body.kind == "tabs" && body.current-tab == "performance": HorizontalLayout {
+                                    spacing: Theme.gap;
+                                    alignment: stretch;
+                                    property <bool> two-columns: (dpi.visible || battery.visible) && (poll.visible || power.visible);
+                                    VerticalLayout {
+                                        spacing: Theme.gap;
+                                        alignment: start;
+                                        horizontal-stretch: 1;
+                                        if dpi.visible: DpiCard {
+                                            dpi: root.dpi;
+                                            stages: root.dpi-stages;
+                                            select-stage(n) => { root.dpi-select-stage(n); }
+                                            set-axis(a, v) => { root.dpi-set-axis(a, v); }
+                                            text-edited(a, t) => { root.dpi-text-edited(a, t); }
+                                            text-committed(a, t) => { root.dpi-text-committed(a, t); }
+                                            set-locked(on) => { root.dpi-set-locked(on); }
+                                            apply => { root.dpi-apply(); }
+                                            revert => { root.dpi-revert(); }
+                                        }
+                                        if battery.visible: BatteryCard { battery: root.battery; }
+                                        if !two-columns && poll.visible: PollRateCard {
+                                            poll: root.poll;
+                                            options: root.poll-options;
+                                            select(hz) => { root.poll-select(hz); }
+                                            apply => { root.poll-apply(); }
+                                            revert => { root.poll-revert(); }
+                                        }
+                                        if !two-columns && power.visible: PowerCard {
+                                            power: root.power;
+                                            set-idle(v) => { root.power-set-idle(v); }
+                                            set-threshold(v) => { root.power-set-threshold(v); }
+                                            apply => { root.power-apply(); }
+                                            revert => { root.power-revert(); }
+                                        }
+                                    }
+                                    if two-columns: VerticalLayout {
+                                        spacing: Theme.gap;
+                                        alignment: start;
+                                        horizontal-stretch: 1;
+                                        if poll.visible: PollRateCard {
+                                            poll: root.poll;
+                                            options: root.poll-options;
+                                            select(hz) => { root.poll-select(hz); }
+                                            apply => { root.poll-apply(); }
+                                            revert => { root.poll-revert(); }
+                                        }
+                                        if power.visible: PowerCard {
+                                            power: root.power;
+                                            set-idle(v) => { root.power-set-idle(v); }
+                                            set-threshold(v) => { root.power-set-threshold(v); }
+                                            apply => { root.power-apply(); }
+                                            revert => { root.power-revert(); }
+                                        }
+                                    }
+                                }
+                                if body.kind == "tabs" && body.current-tab == "lighting": ComingSoon { what: "Lighting"; }
+                                if body.kind == "tabs" && body.current-tab == "buttons": ComingSoon { what: "Buttons"; }
+                            }
+                            // Disconnected: block input over the last known values.
+                            if !header.connected: TouchArea { }
+                            if !header.connected: Rectangle {
+                                width: min(parent.width - 2 * Theme.space-4, 460px);
+                                height: panel.preferred-height;
+                                y: Theme.space-8;
+                                background: Theme.surface;
+                                border-radius: Theme.radius-lg;
+                                border-width: 1px;
+                                border-color: Theme.border-strong;
+                                drop-shadow-blur: 24px;
+                                drop-shadow-color: #00000080;
+                                accessible-role: groupbox;
+                                accessible-label: "Device disconnected";
+                                accessible-live-region: polite;
+                                panel := VerticalLayout {
+                                    padding: Theme.space-5;
+                                    spacing: Theme.space-3;
+                                    Text { text: "Device disconnected"; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; }
+                                    Text {
+                                        text: "Reconnect or wake the device. Settings shown are the last known values and cannot be changed until it is back.";
+                                        wrap: word-wrap;
+                                        color: Theme.text-muted;
+                                    }
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        Button { text: "Check again"; clicked => { root.reload(); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

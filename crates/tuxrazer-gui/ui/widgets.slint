@@ -1,0 +1,573 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Small controls in the TuxRazer look. Every interactive one is focusable,
+// works with Space/Enter (and arrows where it makes sense) and sets an
+// accessible role and label.
+
+import { Theme } from "tokens.slint";
+
+// Named icon from ui/icons, tinted with `color`.
+export component Icon inherits Image {
+    in property <string> name;
+    in property <color> color: Theme.text;
+    in property <length> size: 18px;
+    width: size;
+    height: size;
+    colorize: color;
+    accessible-role: none;
+    source: name == "keyboard" ? @image-url("icons/keyboard.svg")
+        : name == "mouse" ? @image-url("icons/mouse.svg")
+        : name == "mousemat" ? @image-url("icons/mousemat.svg")
+        : name == "headset" ? @image-url("icons/headset.svg")
+        : name == "keypad" ? @image-url("icons/keypad.svg")
+        : name == "accessory" ? @image-url("icons/accessory.svg")
+        : name == "devices" ? @image-url("icons/devices.svg")
+        : name == "profiles" ? @image-url("icons/profiles.svg")
+        : name == "diagnostics" ? @image-url("icons/diagnostics.svg")
+        : name == "bolt" ? @image-url("icons/bolt.svg")
+        : name == "warn" ? @image-url("icons/warn.svg")
+        : name == "plug" ? @image-url("icons/plug.svg")
+        : name == "wireless" ? @image-url("icons/wireless.svg")
+        : name == "dock" ? @image-url("icons/dock.svg")
+        : name == "bluetooth" ? @image-url("icons/bluetooth.svg")
+        : name == "gauge" ? @image-url("icons/gauge.svg")
+        : name == "sun" ? @image-url("icons/sun.svg")
+        : name == "pointer" ? @image-url("icons/pointer.svg")
+        : @image-url("icons/unknown.svg");
+}
+
+export component Dot inherits Rectangle {
+    // "on", "off" or "pending"
+    in property <string> tone: "on";
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: tone == "on" ? Theme.ok : tone == "off" ? Theme.fail : Theme.warn;
+}
+
+// A visible focus ring drawn around its parent.
+component FocusRing inherits Rectangle {
+    in property <bool> shown;
+    in property <length> radius: Theme.radius;
+    in property <length> w;
+    in property <length> h;
+    x: -3px;
+    y: -3px;
+    width: w + 6px;
+    height: h + 6px;
+    border-radius: radius + 3px;
+    border-width: shown ? 2px : 0px;
+    border-color: Theme.focus;
+}
+
+// variant: "primary", "secondary" or "ghost"
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <string> variant: "secondary";
+    in property <bool> enabled: true;
+    in property <bool> small;
+    callback clicked;
+
+    height: small ? Theme.control-h-sm : Theme.control-h;
+    min-width: label.preferred-width + 28px;
+    border-radius: Theme.radius;
+    border-width: variant == "primary" ? 0px : 1px;
+    border-color: variant == "ghost" ? (touch.has-hover && enabled ? Theme.border : transparent) : Theme.border-strong;
+    background: !enabled ? (variant == "primary" ? Theme.accent.with-alpha(0.35) : transparent)
+        : variant == "primary" ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
+        : variant == "secondary" ? (touch.has-hover ? Theme.interactive-hover : Theme.interactive)
+        : (touch.has-hover ? Theme.interactive : transparent);
+    opacity: enabled ? 1 : 0.6;
+
+    accessible-role: button;
+    accessible-label: text;
+    accessible-enabled: enabled;
+    accessible-action-default => { if enabled { clicked(); } }
+
+    label := Text {
+        text: root.text;
+        font-size: Theme.text-md;
+        font-weight: 600;
+        color: variant == "primary" ? Theme.on-accent : (enabled ? Theme.text : Theme.text-muted);
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { fs.focus(); root.clicked(); }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    FocusRing { shown: fs.has-focus; w: root.width; h: root.height; }
+}
+
+// Text that behaves like a link (e.g. "Docked on Mouse Dock Pro").
+export component LinkButton inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size: Theme.text-md;
+    callback clicked;
+    height: t.preferred-height;
+    width: t.preferred-width;
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { clicked(); }
+    t := Text {
+        text: root.text;
+        font-size: root.font-size;
+        color: touch.has-hover ? Theme.accent-hover : Theme.accent;
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.accent-line; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); root.clicked(); } }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    FocusRing { shown: fs.has-focus; radius: 2px; w: root.width; h: root.height; }
+}
+
+// Top bar section.
+export component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> current;
+    callback clicked;
+    height: 100%;
+    min-width: row.preferred-width + 24px;
+    accessible-role: tab;
+    accessible-label: text;
+    accessible-item-selectable: true;
+    accessible-item-selected: current;
+    accessible-action-default => { clicked(); }
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: Theme.space-2;
+        Icon { name: root.icon; size: 18px; y: (parent.height - self.height) / 2; color: current ? Theme.accent : Theme.text-muted; }
+        Text {
+            text: root.text;
+            font-size: Theme.text-md;
+            font-weight: 600;
+            color: current || touch.has-hover ? Theme.text : Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: current ? Theme.accent : transparent;
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); root.clicked(); } }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    FocusRing { shown: fs.has-focus; radius: 4px; w: root.width; h: root.height; }
+}
+
+// Device page tab (same look as NavItem, shorter).
+export component TabButton inherits NavItem {
+    height: 44px;
+}
+
+// One option of a radio group (DPI stage chips, polling rate).
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> prefix;
+    in property <bool> selected;
+    in property <string> label;
+    callback clicked;
+    height: Theme.control-h;
+    min-width: row.preferred-width + 24px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: selected ? Theme.accent : Theme.border;
+    background: selected ? Theme.accent-soft : touch.has-hover ? Theme.interactive-hover : Theme.interactive;
+    accessible-role: radio-button;
+    accessible-label: label != "" ? label : text;
+    accessible-checkable: true;
+    accessible-checked: selected;
+    accessible-action-default => { clicked(); }
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: Theme.space-2;
+        if prefix != "": Text {
+            text: root.prefix;
+            font-size: Theme.text-xs;
+            font-weight: 700;
+            color: selected ? Theme.accent : Theme.text-muted;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.text;
+            font-size: Theme.text-md;
+            font-weight: selected ? 600 : 400;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); root.clicked(); } }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    FocusRing { shown: fs.has-focus; w: root.width; h: root.height; }
+}
+
+export component Switch inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    callback toggled(bool);
+    height: 28px;
+    min-width: row.preferred-width;
+    accessible-role: switch;
+    accessible-label: text;
+    accessible-checkable: true;
+    accessible-checked: checked;
+    accessible-action-default => { toggled(!checked); }
+    row := HorizontalLayout {
+        spacing: Theme.space-3;
+        alignment: start;
+        track := Rectangle {
+            width: 36px;
+            height: 20px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 10px;
+            background: checked ? Theme.accent : Theme.border-strong;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                y: 2px;
+                x: checked ? parent.width - self.width - 2px : 2px;
+                border-radius: 8px;
+                background: checked ? Theme.on-accent : Theme.text;
+                animate x { duration: Theme.dur-fast; }
+            }
+            FocusRing { shown: fs.has-focus; radius: 10px; w: track.width; h: track.height; }
+        }
+        Text { text: root.text; font-size: Theme.text-md; color: Theme.text; vertical-alignment: center; }
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); root.toggled(!root.checked); } }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.toggled(!root.checked); return accept; }
+            reject
+        }
+    }
+}
+
+// Range slider. Reports positions through `moved`; the owner decides the
+// value (snapping, clamping) and feeds it back through `value`.
+export component Slider inherits Rectangle {
+    in property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <string> label;
+    in property <string> value-text;
+    callback moved(float);
+
+    height: 24px;
+    min-width: 120px;
+    property <float> span: max(maximum - minimum, 1);
+    property <float> fraction: (clamp(value, minimum, maximum) - minimum) / span;
+
+    accessible-role: slider;
+    accessible-label: label;
+    accessible-value: value-text;
+    accessible-value-minimum: minimum;
+    accessible-value-maximum: maximum;
+    accessible-value-step: step;
+    accessible-action-increment => { moved(min(value + step, maximum)); }
+    accessible-action-decrement => { moved(max(value - step, minimum)); }
+    accessible-action-set-value(v) => { moved(v.to-float()); }
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.border-strong;
+        Rectangle {
+            x: 0;
+            width: parent.width * fraction;
+            border-radius: 2px;
+            background: Theme.accent;
+        }
+    }
+    thumb := Rectangle {
+        width: 16px;
+        height: 16px;
+        y: (parent.height - self.height) / 2;
+        x: (parent.width - self.width) * fraction;
+        border-radius: 8px;
+        background: Theme.text;
+        border-width: 3px;
+        border-color: Theme.accent;
+        FocusRing { shown: fs.has-focus; radius: 8px; w: thumb.width; h: thumb.height; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down { fs.focus(); }
+        }
+        moved => {
+            if self.pressed {
+                root.moved(root.minimum + clamp((self.mouse-x - thumb.width / 2) / max(root.width - thumb.width, 1px), 0, 1) * root.span);
+            }
+        }
+        clicked => {
+            root.moved(root.minimum + clamp((self.mouse-x - thumb.width / 2) / max(root.width - thumb.width, 1px), 0, 1) * root.span);
+        }
+    }
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.RightArrow || e.text == Key.UpArrow { root.moved(min(root.value + root.step, root.maximum)); return accept; }
+            if e.text == Key.LeftArrow || e.text == Key.DownArrow { root.moved(max(root.value - root.step, root.minimum)); return accept; }
+            if e.text == Key.PageUp { root.moved(min(root.value + root.step * 10, root.maximum)); return accept; }
+            if e.text == Key.PageDown { root.moved(max(root.value - root.step * 10, root.minimum)); return accept; }
+            if e.text == Key.Home { root.moved(root.minimum); return accept; }
+            if e.text == Key.End { root.moved(root.maximum); return accept; }
+            reject
+        }
+    }
+}
+
+// Numeric text field. Shows `value` unless the user is typing; reports
+// edits and commits (Enter or leaving the field).
+export component NumberField inherits Rectangle {
+    in property <string> value;
+    in property <string> unit;
+    in property <string> label;
+    in property <bool> invalid;
+    callback edited(string);
+    callback committed(string);
+
+    width: 116px;
+    height: Theme.control-h;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: invalid ? Theme.fail : input.has-focus ? Theme.accent : Theme.border-strong;
+    background: Theme.interactive;
+
+    changed value => {
+        if !input.has-focus { input.text = root.value; }
+    }
+    init => { input.text = root.value; }
+
+    HorizontalLayout {
+        padding-left: Theme.space-3;
+        padding-right: Theme.space-3;
+        spacing: Theme.space-2;
+        input := TextInput {
+            input-type: number;
+            font-size: Theme.text-md;
+            color: Theme.text;
+            vertical-alignment: center;
+            single-line: true;
+            accessible-role: text-input;
+            accessible-label: root.label;
+            edited => { root.edited(self.text); }
+            accepted => {
+                root.committed(self.text);
+                self.text = root.value;
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    root.committed(self.text);
+                    self.text = root.value;
+                }
+            }
+        }
+        if unit != "": Text {
+            text: root.unit;
+            font-size: Theme.text-sm;
+            color: Theme.text-muted;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// status: "", "pending", "applying", "applied" or "error"
+export component StatusBadge inherits Rectangle {
+    in property <string> status;
+    property <string> text: status == "applying" ? "Applying…" : status == "pending" ? "Pending" : status == "applied" ? "Applied" : status == "error" ? "Not applied" : "";
+    property <color> tone: status == "applied" ? Theme.ok : status == "error" ? Theme.fail : Theme.warn;
+    visible: text != "";
+    height: 22px;
+    width: t.preferred-width + 16px;
+    border-radius: Theme.radius-pill;
+    background: tone.with-alpha(0.1);
+    border-width: 1px;
+    border-color: tone.with-alpha(0.45);
+    accessible-role: AccessibleRole.text;
+    accessible-label: text;
+    accessible-live-region: polite;
+    t := Text { text: root.text; font-size: Theme.text-xs; font-weight: 600; color: root.tone; vertical-alignment: center; horizontal-alignment: center; }
+}
+
+// A settings card. With `editable`, a footer with Revert/Apply.
+export component Card inherits Rectangle {
+    in property <string> title;
+    in property <bool> editable;
+    in property <bool> dirty;
+    in property <string> status;
+    in property <string> error-title;
+    in property <string> error-message;
+    callback apply;
+    callback revert;
+
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: Theme.border;
+    accessible-role: groupbox;
+    accessible-label: title;
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding: Theme.space-5;
+            padding-bottom: Theme.space-3;
+            spacing: Theme.space-3;
+            Text { text: root.title; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            if editable: StatusBadge { status: root.status == "applying" ? "applying" : root.dirty ? "pending" : root.status; }
+        }
+        VerticalLayout {
+            padding-left: Theme.space-5;
+            padding-right: Theme.space-5;
+            padding-bottom: Theme.space-5;
+            spacing: Theme.space-4;
+            @children
+        }
+        if editable: Rectangle {
+            border-width: 0px;
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
+            VerticalLayout {
+                padding: Theme.space-4;
+                padding-left: Theme.space-5;
+                padding-right: Theme.space-5;
+                spacing: Theme.space-3;
+                if root.error-message != "": Rectangle {
+                    background: Theme.fail-soft;
+                    border-radius: Theme.radius;
+                    border-width: 1px;
+                    border-color: Theme.fail-line;
+                    accessible-role: AccessibleRole.text;
+                    accessible-label: root.error-title + ": " + root.error-message;
+                    accessible-live-region: assertive;
+                    HorizontalLayout {
+                        padding: Theme.space-3;
+                        Text {
+                            text: root.error-title + ": " + root.error-message + " Showing the state re-read from the device.";
+                            wrap: word-wrap;
+                            font-size: Theme.text-sm;
+                            color: Theme.fail;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: Theme.space-2;
+                    Button {
+                        text: "Revert";
+                        variant: "ghost";
+                        enabled: root.dirty && root.status != "applying";
+                        clicked => { root.revert(); }
+                    }
+                    Button {
+                        text: root.status == "applying" ? "Applying…" : "Apply";
+                        variant: "primary";
+                        enabled: root.dirty && root.status != "applying";
+                        clicked => { root.apply(); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component Muted inherits Text {
+    color: Theme.text-muted;
+    font-size: Theme.text-md;
+    wrap: word-wrap;
+}
+
+// tone: "info", "warn" or "fail"
+export component Notice inherits Rectangle {
+    in property <string> title;
+    in property <string> tone: "info";
+    in property <string> body;
+    in property <string> note;
+    in property <string> detail;
+    property <bool> show-detail;
+    background: tone == "fail" ? Theme.fail-soft : tone == "warn" ? Theme.warn-soft : Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: tone == "fail" ? Theme.fail-line : tone == "warn" ? Theme.warn-line : Theme.border;
+    accessible-role: groupbox;
+    accessible-label: title;
+    accessible-description: body;
+    accessible-live-region: tone == "info" ? polite : assertive;
+    VerticalLayout {
+        padding: Theme.space-5;
+        spacing: Theme.space-3;
+        HorizontalLayout {
+            spacing: Theme.space-2;
+            alignment: start;
+            if tone != "info": Icon { name: "warn"; color: tone == "fail" ? Theme.fail : Theme.warn; y: (parent.height - self.height) / 2; }
+            Text { text: root.title; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; }
+        }
+        if body != "": Text { text: root.body; wrap: word-wrap; font-size: Theme.text-md; color: Theme.text; }
+        if note != "": Muted { text: root.note; }
+        if detail != "": VerticalLayout {
+            spacing: Theme.space-2;
+            alignment: start;
+            HorizontalLayout {
+                alignment: start;
+                LinkButton {
+                    text: root.show-detail ? "Hide technical details" : "Technical details";
+                    font-size: Theme.text-sm;
+                    clicked => { root.show-detail = !root.show-detail; }
+                }
+            }
+            if root.show-detail: Rectangle {
+                background: Theme.bg;
+                border-radius: Theme.radius-sm;
+                HorizontalLayout {
+                    padding: Theme.space-3;
+                    Text { text: root.detail; wrap: word-wrap; font-family: "monospace"; font-size: Theme.text-xs; color: Theme.text-muted; }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-2;
+            @children
+        }
+    }
+}
+
+export component Skeleton inherits Rectangle {
+    in property <int> lines: 3;
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: Theme.border;
+    accessible-role: none;
+    VerticalLayout {
+        padding: Theme.space-5;
+        spacing: Theme.space-3;
+        alignment: start;
+        Rectangle { height: 14px; width: 40%; border-radius: 4px; background: Theme.interactive; }
+        for i in root.lines: Rectangle { height: 10px; width: i == root.lines - 1 ? 60% : 100%; border-radius: 4px; background: Theme.interactive; }
+    }
+}
