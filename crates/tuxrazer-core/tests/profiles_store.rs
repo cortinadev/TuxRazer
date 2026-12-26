@@ -449,6 +449,8 @@ fn profile_targeting() {
         firmware: None,
         backend: "mock".into(),
         capabilities: caps(),
+        connection: ConnectionKind::Unknown,
+        parent_id: None,
     };
     let mut p = profile("t");
     assert!(profile_targets(&p, &dev));
