@@ -47,8 +47,22 @@ async fn main() {
                 }
                 for i in &n.inputs {
                     println!(
-                        "   input {} {:?} {:?} gesture={}",
-                        i.code, i.kind, i.label, i.gesture_capable
+                        "   input {} {:?} {:?} gesture={}{}",
+                        i.code,
+                        i.kind,
+                        i.label,
+                        i.gesture_capable,
+                        if i.requires_driver_mode {
+                            " (driver mode)"
+                        } else {
+                            ""
+                        }
+                    );
+                }
+                if let Some(d) = &n.dpi {
+                    println!(
+                        "   DPI button from {} (hidraw {:?}, wired={})",
+                        d.source, d.hidraw, d.wired
                     );
                 }
             }
