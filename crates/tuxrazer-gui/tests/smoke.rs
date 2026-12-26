@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Headless smoke test: the real window on Slint's testing backend, driven
+//! through accessible labels, over the mock provider.
+
+use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+use slint::{ComponentHandle, Model};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tuxrazer_core::DeviceProvider;
+use tuxrazer_core::profiles::ProfileStore;
+use tuxrazer_gui::state::Phase;
+use tuxrazer_gui::{Controller, attach, render_now, ui::AppWindow};
+use tuxrazer_mock::{MockProvider, fixtures};
+
+fn wait_for(ctrl: &Controller, what: &str, cond: impl Fn(&tuxrazer_gui::state::AppState) -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !cond(&ctrl.state()) {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    render_now();
+}
+
+fn click(ui: &AppWindow, label: &str) {
+    let handles: Vec<_> = ElementHandle::find_by_accessible_label(ui, label)
+        .filter(|h| h.accessible_enabled() != Some(false))
+        .filter(|h| h.accessible_role() != Some(AccessibleRole::Text))
+        .collect();
+    assert!(!handles.is_empty(), "no enabled element labelled {label:?}");
+    handles[0].invoke_accessible_default_action();
+}
+
+#[test]
+fn window_over_mock_provider() {
+    i_slint_backend_testing::init_no_event_loop();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
+    let dir = tempfile::tempdir().unwrap();
+    let mock = MockProvider::new();
+    let core = Arc::new(tuxrazer_app::AppCore::new(
+        Arc::new(mock.clone()),
+        Ok(ProfileStore::new(dir.path().join("profiles"))),
+    ));
+    // No prefs file: product images stay off, so no network access.
+    let images = Arc::new(tuxrazer_app::ImageService::new(
+        None,
+        None,
+        Arc::new(tuxrazer_app::images::UreqFetcher::new()),
+    ));
+
+    let ui = AppWindow::new().unwrap();
+    ui.window().set_size(slint::LogicalSize::new(1280.0, 820.0));
+    ui.show().unwrap();
+    let ctrl = Controller::new(core, images, rt.handle().clone());
+    let _renderer = attach(&ui, &ctrl, false);
+    assert_eq!(ui.get_page().kind, "loading");
+
+    ctrl.start();
+    wait_for(&ctrl, "devices", |s| {
+        s.phase == Phase::Ready && s.devices.iter().all(|e| e.state.is_some())
+    });
+    assert!(ui.get_simulated());
+    assert_eq!(ui.get_devices().row_count(), 4);
+    assert_eq!(ui.get_daemon().text, "Simulated backend active");
+    assert_eq!(ui.get_page().kind, "device");
+
+    // Pick the wireless Cobra in the sidebar.
+    let row = ElementHandle::find_by_accessible_label(
+        &ui,
+        "Cobra HyperSpeed (mock), Mouse, Connected via wireless receiver, battery 78%",
+    )
+    .next()
+    .expect("sidebar row");
+    row.invoke_accessible_default_action();
+    render_now();
+    assert_eq!(ui.get_header().name, "Cobra HyperSpeed (mock)");
+    assert_eq!(ui.get_body().current_tab, "performance");
+    assert!(ui.get_dpi().visible && ui.get_poll().visible);
+
+    // Change the polling rate and apply it.
+    click(&ui, "500 Hz");
+    render_now();
+    assert!(ui.get_poll().dirty);
+    assert_eq!(ui.get_poll().status, "pending");
+    click(&ui, "Apply");
+    wait_for(&ctrl, "apply", |s| !s.forms.poll.card.applying());
+    assert_eq!(ui.get_poll().status, "applied");
+    assert!(!ui.get_poll().dirty);
+    let st = rt.block_on(mock.device_state(fixtures::COBRA_ID)).unwrap();
+    assert_eq!(st.poll_rate, Some(500));
+
+    // The DPI slider is keyboard/AT operable and snaps to the grid.
+    let slider = ElementHandle::find_by_accessible_label(&ui, "DPI")
+        .find(|h| h.accessible_role() == Some(AccessibleRole::Slider))
+        .expect("DPI slider");
+    slider.invoke_accessible_increment_action();
+    render_now();
+    assert!(ui.get_dpi().dirty);
+    click(&ui, "Revert");
+    render_now();
+    assert!(!ui.get_dpi().dirty);
+
+    // Hotplug: unplugging shows the device as disconnected.
+    assert!(mock.disconnect(fixtures::COBRA_ID));
+    wait_for(&ctrl, "removal", |s| {
+        s.entry(fixtures::COBRA_ID).is_some_and(|e| !e.connected)
+    });
+    assert!(!ui.get_header().connected);
+
+    // Daemon gone: banner and sidebar state.
+    mock.set_backend_available(false);
+    wait_for(&ctrl, "backend down", |s| s.backend_down);
+    assert!(ui.get_banner().shown);
+    assert_eq!(ui.get_page().kind, "backend-down");
+    assert_eq!(ui.get_daemon().tone, "off");
+    mock.set_backend_available(true);
+    wait_for(&ctrl, "backend back", |s| {
+        !s.backend_down && s.phase == Phase::Ready
+    });
+    assert_eq!(ui.get_daemon().tone, "on");
+
+    // Placeholder sections.
+    click(&ui, "Profiles");
+    render_now();
+    assert_eq!(ui.get_page().kind, "profiles");
+    assert!(
+        ElementHandle::find_by_accessible_label(&ui, "Profiles: coming in the native UI")
+            .next()
+            .is_some()
+    );
+    click(&ui, "Devices");
+    render_now();
+    assert_eq!(ui.get_page().kind, "device");
+}
