@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { errorTitle } from "../api/errors";
+import { errorMessage, errorTitle } from "../api/errors";
 import type { ApplyReport } from "../bindings/ApplyReport";
 import { describeChange } from "../lib/format";
 import { CheckIcon, CrossIcon, SkipIcon } from "./icons";
@@ -59,7 +59,7 @@ export function ApplyReportView({
             {failed.map((f, i) => (
               <li key={i}>
                 {describeChange(f.change)}: <strong>{errorTitle(f.error.kind)}</strong>,{" "}
-                {f.error.message}
+                {errorMessage(f.error)}
               </li>
             ))}
           </ul>

@@ -92,10 +92,29 @@ export function errorTitle(kind: ErrorKind): string {
     case "notFound":
       return "Not found";
     case "timeout":
-      return "Timed out";
+      return "No acknowledgement";
     case "io":
       return "I/O error";
     case "internal":
       return "Internal error";
   }
+}
+
+/** Shown for `timeout`: the device is reachable but did not ack the command. */
+export const TIMEOUT_MESSAGE =
+  "The device did not acknowledge the command. Try again; if it keeps happening, wake the device or move it closer to its receiver or dock.";
+
+/**
+ * User-facing sentence for an error. `timeout` gets fixed copy, because the
+ * backend's text may suggest the device is gone when it only failed to answer;
+ * the original message stays available as technical detail (`errorDetail`).
+ */
+export function errorMessage(error: Pick<TuxError, "kind" | "message">): string {
+  return error.kind === "timeout" ? TIMEOUT_MESSAGE : error.message;
+}
+
+/** Technical detail to show collapsed, including a replaced backend message. */
+export function errorDetail(error: TuxError): string | null {
+  if (error.kind !== "timeout" || !error.message) return error.detail;
+  return error.detail ? `${error.message}\n${error.detail}` : error.message;
 }

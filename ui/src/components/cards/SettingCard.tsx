@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useId, type ReactNode } from "react";
-import { errorTitle, type TuxApiError } from "../../api/errors";
+import { errorMessage, errorTitle, type TuxApiError } from "../../api/errors";
 import type { ApplyStatus } from "./useApply";
 
 interface Props {
@@ -46,7 +46,7 @@ export function SettingCard({ title, hint, icon, children, editable, className }
         <footer className="card-footer">
           {editable.error && (
             <div className="inline-error" role="alert">
-              <strong>{errorTitle(editable.error.kind)}:</strong> {editable.error.message}
+              <strong>{errorTitle(editable.error.kind)}:</strong> {errorMessage(editable.error)}
               <span className="inline-error-note"> Showing the state re-read from the device.</span>
             </div>
           )}
