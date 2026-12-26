@@ -6,6 +6,8 @@ interface Props {
   value: number;
   min: number;
   max: number;
+  /** Largest value the numeric field accepts, when it goes past the slider's `max`. */
+  inputMax?: number;
   step?: number;
   unit?: string;
   /** Formats the value for screen readers (aria-valuetext) and the readout. */
@@ -37,6 +39,7 @@ export function NumberSlider({
   value,
   min,
   max,
+  inputMax,
   step = 1,
   unit,
   format,
@@ -49,7 +52,8 @@ export function NumberSlider({
 }: Props) {
   const id = useId();
   const [text, setText] = useState<string | null>(null);
-  const clamp = normalizeInput ?? ((v: number) => Math.min(max, Math.max(min, Math.round(v))));
+  const fieldMax = Math.max(max, inputMax ?? max);
+  const clamp = normalizeInput ?? ((v: number) => Math.min(fieldMax, Math.max(min, Math.round(v))));
   const message =
     text === null
       ? null
@@ -105,7 +109,7 @@ export function NumberSlider({
               onChange={(e) => {
                 setText(e.target.value);
                 const n = parse(e.target.value);
-                if (n !== null && n >= min && n <= max) onChange(clamp(n));
+                if (n !== null && n >= min && n <= fieldMax) onChange(clamp(n));
               }}
               onBlur={commitText}
               onKeyDown={onKeyDown}
@@ -116,7 +120,7 @@ export function NumberSlider({
       </div>
       {message && (
         <p id={`${id}-msg`} className="field-error">
-          {message} Leaving the field clamps it to {min}–{max}.
+          {message} Leaving the field clamps it to {min}–{fieldMax}.
         </p>
       )}
     </div>

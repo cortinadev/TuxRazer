@@ -316,6 +316,24 @@ describe("gesture availability", () => {
     });
   });
 
+  it("takes thresholds past the slider in the numeric field, up to the backend's 1000", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderEditor({});
+    await user.click(gestureRadio());
+    expect(screen.getByRole("slider", { name: "Threshold" })).toHaveAttribute("max", "300");
+    const field = screen.getByRole("textbox", { name: "Threshold value in counts" });
+    await user.clear(field);
+    await user.type(field, "1500{Enter}");
+    expect(field).toHaveValue("1000");
+    await user.clear(field);
+    await user.type(field, "800{Enter}");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(onSave).toHaveBeenCalledWith({
+      kind: "gesture",
+      gesture: { ...defaultGesture(), threshold: 800 },
+    });
+  });
+
   it("is disabled with an explanation when input-remapper has no gesture support", () => {
     renderEditor({ status: { ...ready, gesturesSupported: false } });
     expect(gestureRadio()).toBeDisabled();

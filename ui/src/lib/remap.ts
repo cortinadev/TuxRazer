@@ -22,8 +22,10 @@ export const LIMITS = {
   waitMaxMs: 10_000,
   textMaxChars: 500,
   thresholdMin: 10,
-  thresholdMax: 300,
-  nameMaxChars: 80,
+  thresholdMax: 1000,
+  /** The slider covers the useful range; the numeric field goes up to `thresholdMax`. */
+  thresholdSliderMax: 300,
+  nameMaxChars: 128,
 } as const;
 
 export const DEFAULT_GESTURE_THRESHOLD = 50;

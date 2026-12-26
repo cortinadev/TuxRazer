@@ -59,8 +59,9 @@ describe("validation limits", () => {
     const g = defaultGesture();
     expect(g.threshold).toBe(50);
     expect(actionError({ kind: "gesture", gesture: g })).toBeNull();
-    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 9 } })).toMatch(/10–300/);
-    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 301 } })).toMatch(/10–300/);
+    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 9 } })).toMatch(/10–1000/);
+    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 1000 } })).toBeNull();
+    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 1001 } })).toMatch(/10–1000/);
     expect(
       actionError({ kind: "gesture", gesture: { ...g, up: { kind: "keys", combo: [] } } }),
     ).toMatch(/Swipe up/);
