@@ -24,6 +24,18 @@ pub const START_TIMEOUT: Duration = Duration::from_secs(12);
 pub const START_HINT: &str =
     "Start input-remapper's service: sudo systemctl enable --now input-remapper";
 
+/// The D-Bus policy drop-in TuxRazer's Diagnostics propose to restrict
+/// `inputremapper.Control` (the policy text is `tuxrazer_diag::remap_checks`).
+pub const HARDENING_DROP_IN: &str = "/etc/dbus-1/system.d/zz-tuxrazer-input-remapper.conf";
+
+/// Shown when the system bus answers AccessDenied (a hardened policy that
+/// does not list this user).
+pub const ACCESS_DENIED_MSG: &str = "Access to input-remapper is restricted to root and the users \
+     its D-Bus policy allows, and your user is not one of them";
+pub const ACCESS_DENIED_HINT: &str = "Add your user to the policy drop-in \
+     (/etc/dbus-1/system.d/zz-tuxrazer-input-remapper.conf; see the Diagnostics page), \
+     then run: sudo systemctl reload dbus";
+
 /// Injector states (`injection/injector.py`).
 pub const STATE_RUNNING: &str = "RUNNING";
 pub const STATE_FAILED: &str = "FAILED";
@@ -69,11 +81,10 @@ fn map_err(method: &str, e: &zbus::Error) -> TuxError {
             | "org.freedesktop.DBus.Error.NoReply" => {
                 unavailable("input-remapper's service is not running")
             }
-            "org.freedesktop.DBus.Error.AccessDenied" => TuxError::new(
-                ErrorKind::PermissionDenied,
-                "The system bus policy does not let you talk to input-remapper",
-            )
-            .with_detail(desc),
+            "org.freedesktop.DBus.Error.AccessDenied" => {
+                TuxError::new(ErrorKind::PermissionDenied, ACCESS_DENIED_MSG)
+                    .with_detail(format!("{ACCESS_DENIED_HINT}. ({desc})"))
+            }
             "org.freedesktop.DBus.Error.UnknownMethod"
             | "org.freedesktop.DBus.Error.UnknownObject"
             | "org.freedesktop.DBus.Error.UnknownInterface" => TuxError::new(

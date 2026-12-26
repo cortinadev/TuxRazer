@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 use tuxrazer_core::remap::*;
-use tuxrazer_core::{Device, DeviceId, ErrorKind, TuxError, TuxResult};
+use tuxrazer_core::{Device, ErrorKind, TuxError, TuxResult};
 
 /// How long `apply` waits for the injector to reach a final state.
 pub const STATE_WAIT: Duration = Duration::from_secs(3);
@@ -43,8 +43,10 @@ pub struct RemapConfig {
 
 pub struct RemapService {
     cfg: RemapConfig,
-    /// device id → (group key, profile id) applied by TuxRazer this session.
-    active: Mutex<HashMap<DeviceId, (String, String)>>,
+    /// input-remapper group key → profile id applied by TuxRazer this
+    /// session. Keyed by group, not device: input-remapper runs one preset
+    /// per group, and a dock and its docked mouse share one.
+    active: Mutex<HashMap<String, String>>,
 }
 
 fn blocking_err(e: tokio::task::JoinError) -> TuxError {
@@ -57,6 +59,20 @@ fn not_installed() -> TuxError {
         "input-remapper is not installed",
     )
     .with_detail(INSTALL_HINT)
+}
+
+/// A dock whose mouse is listed as docked (`parent_id`): the dock's evdev
+/// nodes carry the mouse's inputs, so the docked mouse owns the group.
+fn has_docked_child(device: &Device, all: &[Device]) -> bool {
+    all.iter()
+        .any(|d| d.id != device.id && d.parent_id.as_ref() == Some(&device.id))
+}
+
+fn docked_child_err() -> TuxError {
+    TuxError::new(
+        ErrorKind::Unsupported,
+        "This dock's buttons belong to the docked mouse: remap the docked mouse instead",
+    )
 }
 
 impl Default for RemapService {
@@ -90,7 +106,7 @@ impl RemapService {
         self.cfg.store.as_ref().map_err(Clone::clone)
     }
 
-    fn active(&self) -> std::sync::MutexGuard<'_, HashMap<DeviceId, (String, String)>> {
+    fn active(&self) -> std::sync::MutexGuard<'_, HashMap<String, String>> {
         self.active.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -112,14 +128,20 @@ impl RemapService {
             .map_err(blocking_err)?
     }
 
-    async fn daemon_running(&self) -> bool {
-        matches!(self.cfg.client.hello("tuxrazer").await, Ok(s) if s == "tuxrazer")
-    }
-
     pub async fn status(&self) -> RemapStatus {
         let inst = self.install().await;
-        let daemon_running = self.daemon_running().await;
-        let detail = if !inst.installed && !daemon_running {
+        let hello = self.cfg.client.hello("tuxrazer").await;
+        // A hardened D-Bus policy that does not list this user: the daemon
+        // may well run, but TuxRazer cannot use it.
+        let denied = matches!(&hello, Err(e) if e.kind == ErrorKind::PermissionDenied);
+        let daemon_running = matches!(&hello, Ok(s) if s == "tuxrazer");
+        let detail = if denied {
+            Some(format!(
+                "{}. {}.",
+                client::ACCESS_DENIED_MSG,
+                client::ACCESS_DENIED_HINT
+            ))
+        } else if !inst.installed && !daemon_running {
             Some(format!("input-remapper is not installed. {INSTALL_HINT}"))
         } else if !daemon_running {
             Some(format!(
@@ -135,7 +157,7 @@ impl RemapService {
             None
         };
         RemapStatus {
-            installed: inst.installed || daemon_running,
+            installed: inst.installed || daemon_running || denied,
             daemon_running,
             version: inst.version,
             gestures_supported: inst.gestures_supported,
@@ -148,17 +170,26 @@ impl RemapService {
         device: &Device,
         all: &[Device],
     ) -> TuxResult<DeviceRemapState> {
+        if has_docked_child(device, all) {
+            // The docked mouse owns the group; showing it here too would
+            // offer the same buttons and the mouse's injection twice.
+            return Ok(DeviceRemapState {
+                device_id: device.id.clone(),
+                group: None,
+                inputs: Vec::new(),
+                active_profile_id: None,
+                injection_state: None,
+            });
+        }
         let nodes = self.nodes(device, all).await?;
         let group = nodes.as_ref().map(|n| n.group.key.clone());
         let injection_state = match &group {
             Some(key) => self.cfg.client.get_state(key).await.ok(),
             None => None,
         };
-        let active_profile_id = self
-            .active()
-            .get(&device.id)
-            .filter(|(key, _)| Some(key) == group.as_ref())
-            .map(|(_, p)| p.clone());
+        let active_profile_id = group
+            .as_ref()
+            .and_then(|key| self.active().get(key).cloned());
         Ok(DeviceRemapState {
             device_id: device.id.clone(),
             group,
@@ -199,10 +230,45 @@ impl RemapService {
         self.store()?.load(id)
     }
 
-    pub fn delete(&self, id: &str) -> TuxResult<()> {
+    /// Deletes a profile. If TuxRazer applied it, its injection is stopped
+    /// first. The profile is deleted even if stopping fails; that error is
+    /// then returned (or only logged when the daemon is gone, which ends
+    /// the injection anyway).
+    pub async fn delete(&self, id: &str) -> TuxResult<()> {
+        let groups: Vec<String> = self
+            .active()
+            .iter()
+            .filter(|(_, p)| p.as_str() == id)
+            .map(|(k, _)| k.clone())
+            .collect();
+        let mut stop_err = None;
+        for key in &groups {
+            match self.cfg.client.stop_injecting(key).await {
+                Ok(()) => {}
+                Err(e) if e.kind == ErrorKind::BackendUnavailable => {
+                    tracing::warn!("Deleting applied remap profile {id}: {}", e.message);
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        "Could not stop remapping while deleting profile {id}: {}",
+                        e.message
+                    );
+                    stop_err.get_or_insert(e);
+                }
+            }
+        }
         self.store()?.delete(id)?;
-        self.active().retain(|_, (_, p)| p != id);
-        Ok(())
+        self.active().retain(|_, p| p != id);
+        match stop_err {
+            None => Ok(()),
+            Some(e) => Err(TuxError {
+                message: format!(
+                    "The remap profile was deleted, but remapping could not be stopped: {}",
+                    e.message
+                ),
+                ..e
+            }),
+        }
     }
 
     async fn layout(&self) -> Option<Layout> {
@@ -229,6 +295,9 @@ impl RemapService {
                 ErrorKind::Invalid,
                 "This remap profile was made for a different device",
             ));
+        }
+        if has_docked_child(device, all) {
+            return Err(docked_child_err());
         }
         let nodes = self.nodes(device, all).await?.ok_or_else(|| {
             TuxError::new(
@@ -285,8 +354,8 @@ impl RemapService {
             }
             _ => {}
         }
-        self.active()
-            .insert(device.id.clone(), (key.clone(), profile.id.clone()));
+        // Replaces whatever ran on this group (one preset per group).
+        self.active().insert(key.clone(), profile.id.clone());
         Ok(DeviceRemapState {
             device_id: device.id.clone(),
             group: Some(key.clone()),
@@ -311,11 +380,14 @@ impl RemapService {
 
     /// Stops input-remapper's injection for the device's group.
     pub async fn stop(&self, device: &Device, all: &[Device]) -> TuxResult<DeviceRemapState> {
+        if has_docked_child(device, all) {
+            return Err(docked_child_err());
+        }
         let nodes = self.nodes(device, all).await?.ok_or_else(|| {
             TuxError::new(ErrorKind::NotFound, "Cannot find this device's input nodes")
         })?;
         self.cfg.client.stop_injecting(&nodes.group.key).await?;
-        self.active().remove(&device.id);
+        self.active().remove(&nodes.group.key);
         self.device_state(device, all).await
     }
 }

@@ -199,11 +199,10 @@ fn set_config_dir_denied_by_hardened_policy() {
     });
 }
 
-/// BUG (low): with the README's hardened D-Bus policy, a user outside
-/// `wheel` gets AccessDenied on `hello`; `status()` swallows the error and
-/// says the service is not running, with a "systemctl enable" hint.
+/// Was a bug (low): with the README's hardened D-Bus policy, a user outside
+/// `wheel` gets AccessDenied on `hello`; `status()` swallowed the error and
+/// said the service was not running, with a "systemctl enable" hint.
 #[test]
-#[ignore = "BUG: service.rs status() reports AccessDenied as 'service is not running'"]
 fn status_explains_access_denied() {
     with_private_bus(|addr| async move {
         let fake = FakeControl::start(&addr).await;
@@ -221,15 +220,20 @@ fn status_explains_access_denied() {
             !detail.contains("not running"),
             "misleading detail: {detail}"
         );
+        assert!(detail.contains("restricted"), "{detail}");
+        assert!(status.installed);
     });
 }
 
-/// BUG (medium): the dock and the docked mouse are two TuxRazer devices
-/// mapped to one input-remapper group, and both offer the same buttons.
-/// Applying a profile to the dock silently replaces the mouse's injection,
-/// yet the mouse still claims its profile is active.
+/// Was a bug (medium): the dock and the docked mouse are two TuxRazer
+/// devices mapped to one input-remapper group, and both offered the same
+/// buttons. Applying a profile to the dock silently replaced the mouse's
+/// injection, yet the mouse still claimed its profile was active.
+///
+/// Decision: a dock with a docked child exposes no inputs and refuses
+/// apply/stop (the mouse owns the group); active profiles are tracked per
+/// group, so the state stays consistent.
 #[test]
-#[ignore = "BUG: service.rs keys active profiles by device id; dock and docked mouse share one group"]
 fn dock_and_docked_mouse_share_one_injection() {
     with_private_bus(|addr| async move {
         let fake = FakeControl::start(&addr).await;
@@ -238,8 +242,11 @@ fn dock_and_docked_mouse_share_one_injection() {
         let cobra = find(&devs, COBRA_ID);
         let dock = find(&devs, DOCK_ID);
         let dock_state = e.service.device_state(dock, &devs).await.unwrap();
-        assert_eq!(dock_state.group.as_deref(), Some(DOCK));
-        assert!(!dock_state.inputs.is_empty(), "the dock offers buttons too");
+        assert!(dock_state.inputs.is_empty(), "the docked mouse owns them");
+        assert_eq!(dock_state.active_profile_id, None);
+        let cobra_state = e.service.device_state(cobra, &devs).await.unwrap();
+        assert_eq!(cobra_state.group.as_deref(), Some(DOCK));
+        assert!(!cobra_state.inputs.is_empty());
 
         e.service
             .apply(
@@ -249,14 +256,21 @@ fn dock_and_docked_mouse_share_one_injection() {
             )
             .await
             .unwrap();
-        e.service
+        let err = e
+            .service
             .apply(
                 &profile("dock", DOCK_ID, "BTN_EXTRA", "KEY_FORWARD"),
                 dock,
                 &devs,
             )
             .await
-            .unwrap();
+            .unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Unsupported);
+        assert!(err.message.contains("docked mouse"), "{}", err.message);
+        assert_eq!(
+            e.service.stop(dock, &devs).await.unwrap_err().kind,
+            ErrorKind::Unsupported
+        );
         let starts: Vec<_> = fake
             .st()
             .calls
@@ -264,11 +278,45 @@ fn dock_and_docked_mouse_share_one_injection() {
             .filter(|c| c.member == "start_injecting")
             .map(|c| c.args.clone())
             .collect();
-        assert_eq!(starts.len(), 2);
-        assert_eq!(starts[0][0], starts[1][0], "same group key");
+        // No silent replacement: the mouse's injection is the only one.
+        assert_eq!(starts.len(), 1);
+        assert!(!fake.members().contains(&"stop_injecting".to_string()));
         let st = e.service.device_state(cobra, &devs).await.unwrap();
-        // Only one preset can run per group: the mouse's is gone.
-        assert_eq!(st.active_profile_id, None);
+        assert_eq!(st.active_profile_id.as_deref(), Some("mouse"));
+        let dock_state = e.service.device_state(dock, &devs).await.unwrap();
+        assert_eq!(dock_state.active_profile_id, None);
+        assert_eq!(dock_state.injection_state, None);
+    });
+}
+
+/// Without a docked child (the mouse on the dock is not one OpenRazer
+/// knows), the dock's nodes still carry the mouse's buttons, so the dock
+/// offers them. The active profile belongs to the group: once the mouse is
+/// listed as docked, it shows the profile applied through the dock.
+#[test]
+fn dock_without_docked_child_keeps_its_inputs() {
+    with_private_bus(|addr| async move {
+        let _fake = FakeControl::start(&addr).await;
+        let e = env(&addr, true);
+        let all = devices();
+        let alone: Vec<_> = all.iter().filter(|d| d.id != COBRA_ID).cloned().collect();
+        let dock = find(&alone, DOCK_ID);
+        let st = e.service.device_state(dock, &alone).await.unwrap();
+        assert_eq!(st.group.as_deref(), Some(DOCK));
+        assert!(!st.inputs.is_empty());
+        let st = e
+            .service
+            .apply(
+                &profile("dock", DOCK_ID, "BTN_EXTRA", "KEY_FORWARD"),
+                dock,
+                &alone,
+            )
+            .await
+            .unwrap();
+        assert_eq!(st.active_profile_id.as_deref(), Some("dock"));
+        let cobra = find(&all, COBRA_ID);
+        let st = e.service.device_state(cobra, &all).await.unwrap();
+        assert_eq!(st.active_profile_id.as_deref(), Some("dock"));
     });
 }
 
@@ -363,12 +411,11 @@ fn store_survives_corrupt_and_foreign_files() {
     assert_eq!(store.load("rbroken").unwrap_err().kind, ErrorKind::Invalid);
 }
 
-/// BUG (medium): deleting the applied profile only forgets it. The UI's
+/// Was a bug (medium): deleting the applied profile only forgot it. The UI's
 /// delete dialog says "It is applied now, so remapping stops", but
 /// input-remapper keeps injecting the deleted preset until Stop or reboot
 /// (and the Stop button then shows "Running" with no profile).
 #[test]
-#[ignore = "BUG: service.rs delete() does not stop input-remapper's injection of the applied profile"]
 fn deleting_the_applied_profile_stops_remapping() {
     with_private_bus(|addr| async move {
         let fake = FakeControl::start(&addr).await;
@@ -379,11 +426,38 @@ fn deleting_the_applied_profile_stops_remapping() {
         e.service.save(&p, None).unwrap();
         e.service.apply(&p, cobra, &devs).await.unwrap();
         fake.st().calls.clear();
-        e.service.delete("p1").unwrap();
+        e.service.delete("p1").await.unwrap();
         assert!(
             fake.members().contains(&"stop_injecting".to_string()),
             "calls after delete: {:?}",
             fake.members()
         );
+    });
+}
+
+/// If stopping fails, the profile is still deleted and the error says so.
+#[test]
+fn deleting_the_applied_profile_when_stop_fails() {
+    with_private_bus(|addr| async move {
+        let fake = FakeControl::start(&addr).await;
+        let e = env(&addr, true);
+        let devs = devices();
+        let cobra = find(&devs, COBRA_ID);
+        let p = profile("p1", COBRA_ID, "BTN_SIDE", "KEY_BACK");
+        e.service.save(&p, None).unwrap();
+        e.service.apply(&p, cobra, &devs).await.unwrap();
+        fake.st().errors.insert(
+            "stop_injecting".into(),
+            (
+                "org.freedesktop.DBus.Error.AccessDenied".into(),
+                "Rejected send message".into(),
+            ),
+        );
+        let err = e.service.delete("p1").await.unwrap_err();
+        assert_eq!(err.kind, ErrorKind::PermissionDenied);
+        assert!(err.message.contains("was deleted"), "{}", err.message);
+        assert_eq!(e.service.load("p1").unwrap_err().kind, ErrorKind::NotFound);
+        let st = e.service.device_state(cobra, &devs).await.unwrap();
+        assert_eq!(st.active_profile_id, None);
     });
 }
