@@ -78,7 +78,9 @@ def main() -> int:
             continue
         with open(path) as f:
             raw = json.load(f)
+        known_bug = base.startswith("known_bug_")
         ok = 0
+        errors = []
         for i, d in enumerate(raw):
             checked += 1
             try:
@@ -89,13 +91,21 @@ def main() -> int:
                     Parser.parse(m.output_symbol, None, m, verbose=False)
                 ok += 1
             except Exception as e:  # noqa: BLE001
-                failures.append(f"{base}[{i}] {d.get('name')}: {type(e).__name__}: {e}")
+                errors.append(f"{base}[{i}] {d.get('name')}: {type(e).__name__}: {str(e)[:300]}")
         # The daemon's own load path must keep every mapping.
         preset = Preset(path)
         preset.load()
         if len(preset) != len(raw):
-            failures.append(f"{base}: Preset.load kept {len(preset)} of {len(raw)} mappings")
+            errors.append(f"{base}: Preset.load kept {len(preset)} of {len(raw)} mappings")
         print(f"  {base:44} {ok}/{len(raw)} accepted, Preset.load kept {len(preset)}")
+        if known_bug:
+            # Expected to be rejected until TuxRazer's validator catches it.
+            if errors:
+                print(f"    known bug still reproduces: {errors[0]}")
+            else:
+                failures.append(f"{base}: known bug no longer reproduces; update the QA matrix")
+        else:
+            failures += errors
 
     # 2. Negative controls: prove the strict path really rejects bad output.
     controls = [
