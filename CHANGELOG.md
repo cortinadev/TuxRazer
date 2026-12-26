@@ -6,29 +6,34 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Added
 
-- Button and key remapping through input-remapper: keys and combinations, macros (including typed text for `us` and `es` layouts), disable, and MX-Master-style gestures with MacRazer semantics. **Untested on hardware.**
+- Button and key remapping through input-remapper: keys and combinations, macros (including typed text for `us` and `es` layouts), disable, and MX-Master-style gestures with MacRazer semantics. Gestures need the patched input-remapper and a matching shortcut bound in your compositor.
 - A `gesture()` macro patch and PKGBUILD for input-remapper 2.2.1 (`packaging/input-remapper/`).
 - Remap diagnostics, including a warning about input-remapper's permissive D-Bus policy with a hardening drop-in shown as text.
 - Docked devices: connection kind, grouping under the dock, and the paired PID (with a patched, unofficial OpenRazer).
-- Documentation: [remapping](docs/remapping.md).
-- Cobra HyperSpeed DPI button remapping as **DPI click** and **DPI hold** (with TuxRazer's patched OpenRazer driver): TuxRazer switches the mouse to driver mode only while a profile uses the button, restores normal mode on stop or delete, sets it again when the mouse reappears, and cycles DPI stages itself on a short press while DPI click is unassigned. The docked keys were checked by hand with input-remapper; TuxRazer's own handling awaits hardware validation, and the wired Cobra is untested.
-- A **Re-apply** banner when the applied remap preset no longer matches the device's input nodes (for example after a driver update).
-- A Hyprland shortcuts helper with two formats, Lua (`hyprland.lua`, the default) and classic `hyprland.conf`. Layout-dependent keys are suggested as `code:<evdev+8>` and AltGr is never suggested as a modifier. TuxRazer does not write config files.
-- Optional product images, **off by default**: when you allow it (a one-time prompt, or Diagnostics → Product images), TuxRazer downloads each device's official image once from the address the OpenRazer daemon reports (only `dl.razerzone.com` or `assets.razerzone.com`) and caches it locally. The photo replaces the line art in the device header, and in the Buttons diagram for calibrated images (Cobra HyperSpeed). No images are bundled.
+- Cobra HyperSpeed DPI button remapping as **DPI click** (`KEY_F23`) and **DPI hold** (`KEY_F24`), with the patched OpenRazer: driver mode is on only while a profile uses the button, and TuxRazer cycles DPI stages on a short press while DPI click is unassigned. Validated docked in a Mouse Dock Pro; not validated wired (#24).
+- A **Re-apply** banner when the applied remap preset no longer matches the device's input nodes.
+- A Hyprland shortcuts helper with Lua (`hyprland.lua`) and classic `hyprland.conf` formats. TuxRazer does not write config files.
+- Optional product images, **off by default**, downloaded once from the address the OpenRazer daemon reports (only `dl.razerzone.com` or `assets.razerzone.com`) and cached locally; shown in the device header, tinted per zone in the Lighting tab and, for calibrated images, in the Buttons diagram (#26, #27). No images are bundled.
+- Live DPI: TuxRazer's own DPI cycling shows at once, and the selected mouse's DPI is re-read every second while its Performance tab is on screen (#34).
+- Single instance over the session bus, app id `tuxrazer`, and `SLINT_BACKEND` to choose the renderer (#30).
 
 ### Changed
 
-- The app is now a native Rust + Slint binary, still called `tuxrazer`; the Tauri and React UI are removed. It no longer needs WebKitGTK, libappindicator, Node.js or pnpm. The `.deb` and AppImage CI builds are gone; the Arch PKGBUILD is built in CI instead.
-- New visual design: a top bar with the sections (Devices, Profiles, Diagnostics), a device sidebar with the OpenRazer daemon status at the bottom, and device pages split into Performance, Lighting and Buttons tabs (only tabs the device supports are shown). Styles come from design tokens (`ui/src/styles/tokens.css`). Device illustrations are original, generic line art; the Buttons tab draws the remappable inputs the backend reports around a mouse outline.
-- The main lighting zone is labelled "All LEDs" on multi-zone devices and is the primary lighting zone. Other zones are optional overrides with a "Same as All LEDs" switch (on by default). With the switch off, TuxRazer re-applies the zone's own effect and brightness after every All LEDs write. The choice is stored in `$XDG_CONFIG_HOME/tuxrazer/lighting.json`. Profiles write All LEDs before the zones it covers.
+- The app is now a native Rust + Slint binary, still called `tuxrazer` (#29–#33). The Tauri and React UI are removed, along with the WebKitGTK, libappindicator, Node.js and pnpm requirements. The new `tuxrazer-app` crate holds the UI-independent logic.
+- The `.deb` and AppImage CI builds are gone; the Arch PKGBUILD is built in CI instead (#33).
+- New visual design: a top bar with Devices, Profiles and Diagnostics, a device sidebar with the daemon status, and device pages with Performance, Lighting and Buttons tabs (only those the device supports), with original line-art device drawings (#22). Accent `#44D62C`.
+- New app logo (#28).
+- The main lighting zone is labelled "All LEDs" on multi-zone devices and is the primary zone. Other zones follow it by default ("Same as All LEDs") or keep their own settings, re-applied after every All LEDs write and stored in `lighting.json`. Profiles write All LEDs first (#25).
 - A device that does not acknowledge a command is reported as a timeout, not as disconnected.
-- Macros are limited to 900 compiled steps after text expansion (on es, accented characters count 2).
+- Macros are limited to 900 compiled steps after text expansion (on `es`, accented characters count 2).
 - Deleting the applied remap profile stops remapping.
 - While a mouse is docked, its buttons are remapped on the mouse's page; the dock page links there.
-- The D-Bus hardening drop-in is defined once in diagnostics (`HARDENING_POLICY_TEMPLATE`); the packaging README mirrors it.
+- The D-Bus hardening drop-in is defined once in diagnostics (`HARDENING_POLICY_TEMPLATE`).
 
 ### Fixed
 
+- The device drawing no longer lights zones the device does not report, such as a scroll wheel on the Cobra (#23).
+- Navigating in the native UI takes a single click (#32).
 - The patched input-remapper (`pkgrel` 1.2) no longer loses a second press made within about 20 ms of a click.
 
 ## [0.1.0-rc.1] - 2026-12-26

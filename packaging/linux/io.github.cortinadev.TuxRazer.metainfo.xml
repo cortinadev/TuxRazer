@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- AppStream metadata stub. Screenshots and release notes still to come. -->
+<!-- AppStream metadata. Release notes still to come. -->
 <component type="desktop-application">
   <id>io.github.cortinadev.TuxRazer</id>
   <metadata_license>CC0-1.0</metadata_license>
@@ -8,16 +8,35 @@
   <summary>Configure Razer peripherals through OpenRazer</summary>
   <description>
     <p>
-      TuxRazer is a desktop app to configure lighting, DPI, polling rate and
-      battery settings of Razer keyboards, mice and accessories on Linux. It
-      talks to the OpenRazer daemon and includes a troubleshooter that explains
-      why a device is not detected.
+      TuxRazer is a native desktop app to configure lighting, DPI, polling rate
+      and battery settings of Razer keyboards, mice and accessories on Linux. It
+      talks to the OpenRazer daemon, saves profiles, remaps buttons and keys
+      through input-remapper and includes a troubleshooter that explains why a
+      device is not detected.
     </p>
     <p>
       TuxRazer is an unofficial community project and is not affiliated with or
       endorsed by Razer Inc.
     </p>
   </description>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Performance settings of a mouse (simulated device)</caption>
+      <image>https://raw.githubusercontent.com/cortinadev/TuxRazer/main/docs/screenshots/devices-mock.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Lighting settings (simulated device)</caption>
+      <image>https://raw.githubusercontent.com/cortinadev/TuxRazer/main/docs/screenshots/lighting-mock.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Button remapping (sample data)</caption>
+      <image>https://raw.githubusercontent.com/cortinadev/TuxRazer/main/docs/screenshots/buttons-mock.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Profiles (simulated devices)</caption>
+      <image>https://raw.githubusercontent.com/cortinadev/TuxRazer/main/docs/screenshots/profiles-mock.png</image>
+    </screenshot>
+  </screenshots>
   <developer id="io.github.cortinadev">
     <name>TuxRazer contributors</name>
   </developer>

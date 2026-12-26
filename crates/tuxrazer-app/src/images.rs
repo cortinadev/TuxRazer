@@ -9,9 +9,8 @@
 //! - Cache: `$XDG_CACHE_HOME/tuxrazer/images/<sha256(url)>.<ext>`.
 //! - Preference: `$XDG_CONFIG_HOME/tuxrazer/images.json`.
 //!
-//! Images reach the webview as `data:` URIs: the CSP already allows
-//! `img-src data:`, so neither an external host nor the asset protocol (and
-//! a filesystem scope for it) has to be opened up.
+//! `ImageService::load_bytes` hands the UI the raw bytes to decode;
+//! `ImageService::image` returns them as a `data:` URI.
 
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};

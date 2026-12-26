@@ -26,7 +26,6 @@ pub const MAX_ZONE_OVERRIDES: usize = 16;
 
 /// Zones other than `main` that a `main` write also repaints. Empty when
 /// `main` is the only usable zone or the device has no `main` zone.
-/// Mirrors `zonesCoveredByMain` in `ui/src/lib/capabilities.ts`.
 pub fn zones_covered_by_main(caps: &Capabilities) -> Vec<LightingZone> {
     let usable: Vec<LightingZone> = caps
         .lighting
