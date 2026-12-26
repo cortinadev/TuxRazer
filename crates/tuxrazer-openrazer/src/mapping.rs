@@ -503,9 +503,23 @@ fn detail(name: &str, message: &str) -> String {
     d
 }
 
+/// Shown when the daemon reached the device but it never acknowledged the
+/// command (Python `TimeoutError`, `[Errno 110]`). The device is usually
+/// still plugged in, so this is not reported as `Disconnected`.
+pub const DEVICE_NO_ACK: &str = "The device did not acknowledge the command. It may be busy, asleep, or not support this setting.";
+
+/// Python `TimeoutError` raised by the daemon, whatever error name carries it.
+fn is_device_timeout(name: &str, message: &str) -> bool {
+    name == "org.freedesktop.DBus.Python.TimeoutError"
+        || (name.starts_with("org.freedesktop.DBus.Python.") && message.contains("[Errno 110]"))
+}
+
 /// Maps a D-Bus error name and raw message (often a Python traceback) to a
 /// user-presentable error; the raw text goes to `detail`.
 pub fn map_error_name(name: &str, message: &str) -> TuxError {
+    if is_device_timeout(name, message) {
+        return TuxError::new(ErrorKind::Timeout, DEVICE_NO_ACK).with_detail(detail(name, message));
+    }
     let (kind, msg) = match name {
         "org.freedesktop.DBus.Error.ServiceUnknown"
         | "org.freedesktop.DBus.Error.NameHasNoOwner"
@@ -521,10 +535,6 @@ pub fn map_error_name(name: &str, message: &str) -> TuxError {
         | "org.freedesktop.DBus.Error.AccessDenied" => (
             ErrorKind::PermissionDenied,
             "Permission denied by the OpenRazer daemon (is your user in the openrazer/plugdev group?)",
-        ),
-        "org.freedesktop.DBus.Python.TimeoutError" => (
-            ErrorKind::Disconnected,
-            "The device did not respond (it may be asleep or switched off)",
         ),
         "org.freedesktop.DBus.Error.NoReply"
         | "org.freedesktop.DBus.Error.Timeout"
@@ -1021,7 +1031,7 @@ mod tests {
         );
         assert_eq!(
             k("org.freedesktop.DBus.Python.TimeoutError"),
-            ErrorKind::Disconnected
+            ErrorKind::Timeout
         );
         assert_eq!(k("org.freedesktop.DBus.Error.NoReply"), ErrorKind::Timeout);
         assert_eq!(
@@ -1046,6 +1056,36 @@ mod tests {
         let long = "é".repeat(5000);
         let e = map_error_name("x.y", &long);
         assert!(e.detail.unwrap().len() <= MAX_DETAIL + '…'.len_utf8());
+    }
+
+    #[test]
+    fn device_timeout_is_timeout_not_disconnected() {
+        let raw = "Traceback (most recent call last):\n  ...\nTimeoutError: [Errno 110] Connection timed out";
+        for name in [
+            "org.freedesktop.DBus.Python.TimeoutError",
+            // Same Python error surfacing under its base class.
+            "org.freedesktop.DBus.Python.OSError",
+        ] {
+            let e = map_error_name(name, raw);
+            assert_eq!(e.kind, ErrorKind::Timeout, "{name}");
+            assert_eq!(e.message, DEVICE_NO_ACK);
+            assert!(!e.message.contains("asleep or switched off"));
+            let d = e.detail.unwrap();
+            assert!(d.contains(name) && d.contains("[Errno 110]"), "{d}");
+        }
+        // Other OSErrors stay Io; a vanished object stays Disconnected.
+        assert_eq!(
+            map_error_name("org.freedesktop.DBus.Python.OSError", "[Errno 5] I/O").kind,
+            ErrorKind::Io
+        );
+        let gone = map_error_name("org.freedesktop.DBus.Error.UnknownMethod", "No such method");
+        assert_eq!(gone.kind, ErrorKind::Disconnected);
+        assert_eq!(gone.message, "The device is no longer available");
+        // Non-Python errors mentioning a timeout are not reinterpreted.
+        assert_eq!(
+            map_error_name("org.freedesktop.DBus.Error.UnknownObject", "[Errno 110]").kind,
+            ErrorKind::Disconnected
+        );
     }
 
     #[test]

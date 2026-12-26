@@ -543,7 +543,7 @@ fn daemon_errors_are_mapped_and_tracebacks_kept_out_of_message() {
             ),
             (
                 "org.freedesktop.DBus.Python.TimeoutError",
-                ErrorKind::Disconnected,
+                ErrorKind::Timeout,
             ),
             (
                 "org.freedesktop.DBus.Error.UnknownMethod",
@@ -618,8 +618,8 @@ fn read_failures() {
         assert_eq!(e.kind, ErrorKind::PermissionDenied);
         assert!(!e.message.contains("Traceback"));
 
-        // Asleep device (TimeoutError): reading stops after the first failure
-        // instead of paying one timeout per getter.
+        // Device not acknowledging (TimeoutError, e.g. asleep): reading stops
+        // after the first failure instead of paying one timeout per getter.
         fake.st().errors.clear();
         fake.fail(
             "getPollRate",
@@ -628,7 +628,9 @@ fn read_failures() {
         );
         fake.clear_calls();
         let e = p.device_state(HUNTSMAN_SERIAL).await.unwrap_err();
-        assert_eq!(e.kind, ErrorKind::Disconnected);
+        assert_eq!(e.kind, ErrorKind::Timeout);
+        assert!(e.message.contains("did not acknowledge"), "{}", e.message);
+        assert!(e.detail.unwrap().contains("[Errno 110]"));
         let reads: Vec<_> = fake
             .members()
             .into_iter()
