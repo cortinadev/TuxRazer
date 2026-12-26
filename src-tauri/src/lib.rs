@@ -2,69 +2,25 @@
 //! TuxRazer desktop app: Tauri commands, background tasks and tray.
 
 mod commands;
-pub mod core;
-pub mod dpi_cycle;
-pub mod images;
 mod tray;
 
-use crate::core::AppCore;
-use futures_util::StreamExt;
+// Re-exported so `tuxrazer_lib::core::AppCore` etc. keep working.
+pub use tuxrazer_app::{POLL_INTERVAL, core, dpi_cycle, images, select_provider};
+
 use std::sync::Arc;
-use std::time::Duration;
 use tauri::{Emitter, Manager, WindowEvent};
-use tuxrazer_core::ipc::{DEVICE_EVENT, PROVIDER_ENV};
-use tuxrazer_core::lighting::LightingPrefsStore;
-use tuxrazer_core::profiles::ProfileStore;
-use tuxrazer_core::{DeviceEvent, DeviceProvider};
-
-pub const POLL_INTERVAL: Duration = Duration::from_secs(30);
-
-/// Picks the backend from `TUXRAZER_PROVIDER` (`openrazer` by default).
-pub fn select_provider(value: Option<&str>) -> Arc<dyn DeviceProvider> {
-    let value = value.map(|v| v.trim().to_ascii_lowercase());
-    match value.as_deref() {
-        Some("mock") => Arc::new(tuxrazer_mock::MockProvider::new()),
-        None | Some("") | Some("openrazer") => {
-            Arc::new(tuxrazer_openrazer::OpenRazerProvider::new())
-        }
-        Some(other) => {
-            tracing::warn!("Unknown {PROVIDER_ENV}={other:?}; using openrazer");
-            Arc::new(tuxrazer_openrazer::OpenRazerProvider::new())
-        }
-    }
-}
+use tuxrazer_app::{AppCore, EventSink};
+use tuxrazer_core::ipc::DEVICE_EVENT;
 
 fn spawn_background(app: &tauri::AppHandle, core: Arc<AppCore>) {
     let handle = app.clone();
-    let events_core = core.clone();
-    tauri::async_runtime::spawn(async move {
-        let mut events = events_core.provider.events();
-        while let Some(ev) = events.next().await {
-            if let DeviceEvent::Added { device } = &ev
-                && let Err(e) = events_core.remap_device_added(device).await
-            {
-                tracing::warn!(
-                    "Could not switch {} back to driver mode for its remap profile: {}",
-                    device.name,
-                    e.message
-                );
-            }
-            if let Err(e) = handle.emit(DEVICE_EVENT, &ev) {
-                tracing::warn!("Cannot emit device event: {e}");
-            }
+    let sink: EventSink = Arc::new(move |ev| {
+        if let Err(e) = handle.emit(DEVICE_EVENT, &ev) {
+            tracing::warn!("Cannot emit device event: {e}");
         }
     });
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let mut tick = tokio::time::interval(POLL_INTERVAL);
-        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        loop {
-            tick.tick().await;
-            for ev in core.poll_once().await {
-                let _ = handle.emit(DEVICE_EVENT, &ev);
-            }
-        }
-    });
+    tauri::async_runtime::spawn(tuxrazer_app::forward_events(core.clone(), sink.clone()));
+    tauri::async_runtime::spawn(tuxrazer_app::poll_states(core, sink, POLL_INTERVAL));
 }
 
 pub fn run() {
@@ -74,18 +30,7 @@ pub fn run() {
         )
         .init();
 
-    let provider = select_provider(std::env::var(PROVIDER_ENV).ok().as_deref());
-    tracing::info!("Using {} backend", provider.name());
-    let store = ProfileStore::open_default();
-    if let Err(e) = &store {
-        tracing::warn!("Profiles disabled: {e}");
-    }
-    let lighting = LightingPrefsStore::open_default();
-    if let Err(e) = &lighting {
-        tracing::warn!("Lighting preferences disabled: {e}");
-    }
-    let core = Arc::new(AppCore::new(provider, store).with_lighting_prefs(lighting));
-    let images = Arc::new(images::ImageService::open_default());
+    let (core, images) = tuxrazer_app::open_default();
 
     let result = tauri::Builder::default()
         .manage(core.clone())
@@ -132,33 +77,5 @@ pub fn run() {
     if let Err(e) = result {
         tracing::error!("TuxRazer failed to start: {e}");
         std::process::exit(1);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn provider_selection() {
-        assert_eq!(select_provider(Some("mock")).name(), "mock");
-        assert_eq!(select_provider(Some(" MOCK ")).name(), "mock");
-        assert_eq!(select_provider(Some("OpenRazer")).name(), "openrazer");
-        assert_eq!(select_provider(Some("openrazer")).name(), "openrazer");
-        assert_eq!(select_provider(None).name(), "openrazer");
-        assert_eq!(select_provider(Some("bogus")).name(), "openrazer");
-    }
-
-    /// The remap backend's AccessDenied hint names the drop-in the
-    /// Diagnostics page proposes.
-    #[test]
-    fn hardening_drop_in_is_shared() {
-        assert_eq!(
-            tuxrazer_remap::client::HARDENING_DROP_IN,
-            tuxrazer_diag::HARDENING_DROP_IN
-        );
-        assert!(
-            tuxrazer_remap::client::ACCESS_DENIED_HINT.contains(tuxrazer_diag::HARDENING_DROP_IN)
-        );
     }
 }

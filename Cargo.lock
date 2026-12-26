@@ -3532,6 +3532,22 @@ dependencies = [
 name = "tuxrazer"
 version = "0.1.0-rc.1"
 dependencies = [
+ "serde",
+ "tauri",
+ "tauri-build",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "tuxrazer-app",
+ "tuxrazer-core",
+ "tuxrazer-diag",
+ "zbus",
+]
+
+[[package]]
+name = "tuxrazer-app"
+version = "0.1.0-rc.1"
+dependencies = [
  "base64 0.23.1",
  "dirs",
  "futures-util",
@@ -3539,19 +3555,15 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "tauri",
- "tauri-build",
  "tempfile",
  "tokio",
  "tracing",
- "tracing-subscriber",
  "tuxrazer-core",
  "tuxrazer-diag",
  "tuxrazer-mock",
  "tuxrazer-openrazer",
  "tuxrazer-remap",
  "ureq",
- "zbus",
 ]
 
 [[package]]

@@ -25,13 +25,14 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 roxmltree = "0.21"
 tauri = { version = "2.13", features = ["tray-icon"] }
 tauri-build = { version = "2.8", features = [] }
+tuxrazer-app = { path = "crates/tuxrazer-app" }
 tuxrazer-core = { path = "crates/tuxrazer-core" }
 tuxrazer-diag = { path = "crates/tuxrazer-diag" }
 tuxrazer-mock = { path = "crates/tuxrazer-mock" }
 tuxrazer-openrazer = { path = "crates/tuxrazer-openrazer" }
 tuxrazer-remap = { path = "crates/tuxrazer-remap" }
 # D-Bus (session bus, tokio executor). Used by tuxrazer-diag and tuxrazer-openrazer.
-# Opt-in product image download (src-tauri/src/images.rs): blocking HTTPS
+# Opt-in product image download (crates/tuxrazer-app/src/images.rs): blocking HTTPS
 # with rustls on the ring provider (no aws-lc C build), Mozilla roots, no
 # gzip or cookies.
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
