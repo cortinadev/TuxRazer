@@ -1,54 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import type { DeviceEntry, View } from "../store/appStore";
+import type { DeviceEntry } from "../store/appStore";
 import { useAppState, useStore } from "../store/context";
 import { displayName, groupByParent, type DeviceNode } from "../lib/connection";
 import { KIND_LABELS } from "../lib/format";
 import { ConnectionBadge } from "./ConnectionBadge";
-import { BoltIcon, DeviceIcon, DevicesIcon, DiagnosticsIcon, ProfilesIcon } from "./icons";
-
-const NAV: { view: View; label: string; Icon: typeof DevicesIcon }[] = [
-  { view: "devices", label: "Devices", Icon: DevicesIcon },
-  { view: "profiles", label: "Profiles", Icon: ProfilesIcon },
-  { view: "diagnostics", label: "Diagnostics", Icon: DiagnosticsIcon },
-];
+import { DaemonStatus } from "./DaemonStatus";
+import { BoltIcon, DeviceIcon } from "./icons";
 
 export function Sidebar() {
-  const store = useStore();
   const s = useAppState();
+  const count = s.backendDown ? 0 : s.devices.length;
   return (
     <aside className="sidebar">
-      <div className="brand">
-        <span className="brand-mark" aria-hidden="true" />
-        <span className="brand-name">TuxRazer</span>
-      </div>
-      <nav aria-label="Main">
-        <ul className="nav-list">
-          {NAV.map(({ view, label, Icon }) => (
-            <li key={view}>
-              <button
-                type="button"
-                className="nav-item"
-                aria-current={s.view === view ? "page" : undefined}
-                onClick={() => store.setView(view)}
-              >
-                <Icon /> {label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
       <section className="device-list-section" aria-labelledby="sidebar-devices">
-        <h2 id="sidebar-devices" className="section-label">
-          Your devices
-        </h2>
+        <div className="sidebar-heading">
+          <h2 id="sidebar-devices" className="section-label">
+            Your devices
+          </h2>
+          {count > 0 && (
+            <span className="count-pill" aria-hidden="true">
+              {count}
+            </span>
+          )}
+        </div>
         <DeviceList />
       </section>
-      <footer className="sidebar-footer muted">
-        <span>
-          Backend: {s.backend?.backend ?? "unknown"}
-          {store.api.kind === "mock" && " (simulated)"}
-        </span>
-        <span>Unofficial. Not affiliated with Razer.</span>
+      <footer className="sidebar-footer">
+        <DaemonStatus />
+        <span className="muted small">Unofficial. Not affiliated with Razer.</span>
       </footer>
     </aside>
   );
@@ -114,7 +93,9 @@ function DeviceItem({
       aria-current={selected ? "true" : undefined}
       onClick={onSelect}
     >
-      <DeviceIcon kind={device.kind} />
+      <span className="device-item-icon">
+        <DeviceIcon kind={device.kind} size={22} />
+      </span>
       <span className="device-item-text">
         <span className="device-item-name" title={name === device.name ? undefined : device.name}>
           {name}
