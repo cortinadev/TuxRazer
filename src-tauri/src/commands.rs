@@ -6,6 +6,7 @@ use crate::core::AppCore;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
 use tuxrazer_core::ipc::DEVICE_EVENT;
+use tuxrazer_core::lighting::DeviceLightingPrefs;
 use tuxrazer_core::remap::{DeviceRemapState, RemapProfile, RemapStatus};
 use tuxrazer_core::*;
 
@@ -82,6 +83,23 @@ pub async fn profile_from_device(
     name: String,
 ) -> Result<Profile, TuxError> {
     core.profile_from_device(&device_id, &name).await
+}
+
+#[tauri::command]
+pub async fn lighting_prefs(
+    core: Core<'_>,
+    device_id: String,
+) -> Result<DeviceLightingPrefs, TuxError> {
+    core.lighting_prefs(&device_id)
+}
+
+#[tauri::command]
+pub async fn save_lighting_prefs(
+    core: Core<'_>,
+    device_id: String,
+    prefs: DeviceLightingPrefs,
+) -> Result<DeviceLightingPrefs, TuxError> {
+    core.save_lighting_prefs(&device_id, &prefs)
 }
 
 #[tauri::command]

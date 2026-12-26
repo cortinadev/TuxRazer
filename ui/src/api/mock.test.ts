@@ -228,4 +228,87 @@ describe("mock main zone (Cobra-like mouse)", () => {
     // Seeded main effect is untouched.
     expect(physical.find((z) => z.zone === "main")?.effect).toEqual({ kind: "spectrum" });
   });
+
+  it("applies a profile's All LEDs before the logo, even if the logo reports as current", async () => {
+    const api = createMockApi();
+    const red = { r: 255, g: 0, b: 0 };
+    await api.applySetting(MOCK_IDS.mouse, {
+      kind: "effect",
+      zone: "logo",
+      effect: { kind: "static", color: red },
+    });
+    // All LEDs repaints the logo; the logo still reports red.
+    await api.applySetting(MOCK_IDS.mouse, {
+      kind: "effect",
+      zone: "main",
+      effect: { kind: "wave", direction: "left" },
+    });
+    const base = await api.profileFromDevice(MOCK_IDS.mouse, "Red logo");
+    const saved = await api.saveProfile({
+      ...base,
+      settings: [
+        { kind: "effect", zone: "logo", effect: { kind: "static", color: red } },
+        { kind: "effect", zone: "main", effect: { kind: "spectrum" } },
+      ],
+    });
+    const report = await api.applyProfile(saved.id, MOCK_IDS.mouse);
+    expect(report.applied.map((c) => (c.kind === "effect" ? c.zone : c.kind))).toEqual([
+      "main",
+      "logo",
+    ]);
+    const physical = api.controls.physicalLighting(MOCK_IDS.mouse);
+    expect(physical.find((z) => z.zone === "logo")?.effect).toEqual({ kind: "static", color: red });
+    expect(physical.find((z) => z.zone === "main")?.effect).toEqual({ kind: "spectrum" });
+  });
+
+  it("captures covered zones through the overrides in profileFromDevice", async () => {
+    const api = createMockApi();
+    const logoOf = async () =>
+      (await api.profileFromDevice(MOCK_IDS.mouse, "P")).settings.filter(
+        (c) => (c.kind === "effect" || c.kind === "brightness") && c.zone === "logo",
+      );
+    await api.applySetting(MOCK_IDS.mouse, {
+      kind: "effect",
+      zone: "main",
+      effect: { kind: "spectrum" },
+    });
+    // Following All LEDs: what the logo really shows.
+    expect(await logoOf()).toContainEqual({
+      kind: "effect",
+      zone: "logo",
+      effect: { kind: "spectrum" },
+    });
+    await api.saveLightingPrefs(MOCK_IDS.mouse, {
+      zones: [{ zone: "logo", followMain: false, effect: { kind: "none" }, brightness: 5 }],
+    });
+    expect(await logoOf()).toEqual([
+      { kind: "effect", zone: "logo", effect: { kind: "none" } },
+      { kind: "brightness", zone: "logo", value: 5 },
+    ]);
+  });
+
+  it("stores lighting preferences with validation and no device writes", async () => {
+    const api = createMockApi();
+    const before = await api.deviceState(MOCK_IDS.mouse);
+    expect(await api.lightingPrefs(MOCK_IDS.mouse)).toEqual({ zones: [] });
+    const prefs = {
+      zones: [{ zone: "logo" as const, followMain: false, effect: null, brightness: 40 }],
+    };
+    await api.saveLightingPrefs(MOCK_IDS.mouse, prefs);
+    expect(await api.lightingPrefs(MOCK_IDS.mouse)).toEqual(prefs);
+    expect(await api.deviceState(MOCK_IDS.mouse)).toEqual(before);
+    await rejectsWith(api.lightingPrefs("../x"), "invalid");
+    await rejectsWith(
+      api.saveLightingPrefs(MOCK_IDS.mouse, {
+        zones: [{ zone: "main", followMain: true, effect: null, brightness: null }],
+      }),
+      "invalid",
+    );
+    await rejectsWith(
+      api.saveLightingPrefs(MOCK_IDS.mouse, {
+        zones: [{ zone: "logo", followMain: false, effect: null, brightness: 101 }],
+      }),
+      "invalid",
+    );
+  });
 });

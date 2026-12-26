@@ -160,6 +160,11 @@ describe("accessibility (axe)", () => {
     await user.click(screen.getByRole("button", { name: /Cobra HyperSpeed.*wireless receiver/ }));
     await openTab("Lighting");
     await noAxeViolations(container);
+    // The logo override with its own controls shown.
+    const follow = screen.getByRole("switch", { name: "Same as All LEDs" });
+    await user.click(follow);
+    await waitFor(() => expect(follow).toBeEnabled());
+    await noAxeViolations(container);
     await openTab("Buttons");
     await screen.findByRole("list", { name: "Buttons" });
     await noAxeViolations(container);

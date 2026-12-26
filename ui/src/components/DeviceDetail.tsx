@@ -5,8 +5,11 @@ import { hasAnyFeature, usableZones, zonesCoveredByMain } from "../lib/capabilit
 import { rgbToHex } from "../lib/color";
 import { DEVICE_TAB_LABELS, deviceTabs, type DeviceTab } from "../lib/deviceTabs";
 import { effectColors } from "../lib/effects";
+import { ALL_LEDS_LABEL } from "../lib/format";
+import { followsMain } from "../lib/lighting";
 import { Fragment, useId, useState, type ReactNode } from "react";
-import type { DeviceState } from "../bindings/DeviceState";
+import type { LightingZone } from "../bindings/LightingZone";
+import type { ZoneState } from "../bindings/ZoneState";
 import type { Device } from "../bindings/Device";
 import type { DeviceEntry } from "../store/appStore";
 import { useAppState, useStore } from "../store/context";
@@ -28,23 +31,49 @@ const TAB_ICONS: Record<DeviceTab, ReactNode> = {
 };
 
 /**
- * First reported color of each zone's current effect, for the illustrations.
- * Only zones the device reports get a color; a zone without its own color
- * shows the main ("All LEDs") one, since main drives every LED.
+ * First color of each zone's current effect, for the illustrations. Only
+ * zones the device reports get a color; a zone without its own color shows
+ * the main ("All LEDs") one, since main drives every LED.
  */
-function zoneColorsOf(state: DeviceState | null): ZoneColors {
+function zoneColorsOf(lighting: readonly ZoneState[]): ZoneColors {
   const out: ZoneColors = {};
-  for (const z of state?.lighting ?? []) {
+  for (const z of lighting) {
     const c = effectColors(z.effect)[0];
     if (c && (z.brightness === null || z.brightness > 0)) out[z.zone] = rgbToHex(c);
   }
   if (out.main) {
-    for (const z of state?.lighting ?? []) {
+    for (const z of lighting) {
       if (!(z.zone in out) && z.brightness !== 0) out[z.zone] = out.main;
     }
   }
   return out;
 }
+
+/**
+ * What a zone shows. A zone that follows All LEDs and was repainted by an
+ * All LEDs write shows the `main` effect, whatever the daemon still reports.
+ */
+function effectiveZone(
+  entry: DeviceEntry,
+  covered: readonly LightingZone[],
+  zone: LightingZone,
+): ZoneState | undefined {
+  const lighting = entry.state?.lighting ?? [];
+  const reported = lighting.find((z) => z.zone === zone);
+  const repainted =
+    covered.includes(zone) &&
+    followsMain(entry.lightingPrefs, zone) &&
+    entry.staleZones.some((m) => m.zone === zone);
+  if (!repainted) return reported;
+  const main = lighting.find((z) => z.zone === "main");
+  return { zone, effect: main?.effect ?? null, brightness: main?.brightness ?? null };
+}
+
+/** `main` first: it is the primary zone when it covers the others. */
+const mainFirst = <T extends { zone: LightingZone }>(zones: T[]): T[] => [
+  ...zones.filter((z) => z.zone === "main"),
+  ...zones.filter((z) => z.zone !== "main"),
+];
 
 interface TabControl {
   /** Preferred tab; falls back to the first available one. */
@@ -66,6 +95,10 @@ export function DeviceDetail({
   const caps = device.capabilities;
   const vidPid = formatVidPid(device.vidPid);
   const coveredByMain = zonesCoveredByMain(caps);
+  const lighting = (state?.lighting ?? []).map(
+    (z) => effectiveZone(entry, coveredByMain, z.zone) ?? z,
+  );
+  const overridesId = `${idBase}-overrides`;
   const name = displayName(device.name);
   const parent = device.parentId
     ? devices.find((e) => e.device.id === device.parentId && e.device.id !== device.id)
@@ -105,7 +138,32 @@ export function DeviceDetail({
       label: DEVICE_TAB_LABELS[t],
       icon: TAB_ICONS[t],
     }));
-    const zones = usableZones(caps);
+    const zones = mainFirst(usableZones(caps));
+    const lightingCard = (z: (typeof zones)[number]) => {
+      const covered = coveredByMain.includes(z.zone);
+      const following = covered && followsMain(entry.lightingPrefs, z.zone);
+      return (
+        <LightingCard
+          key={z.zone}
+          deviceId={device.id}
+          caps={z}
+          state={effectiveZone(entry, coveredByMain, z.zone)}
+          coveredZones={z.zone === "main" ? coveredByMain : undefined}
+          // Unknown only when the zone keeps its own settings and they did not land.
+          mayBeOutdated={!following && entry.staleZones.some((m) => m.zone === z.zone)}
+          follow={
+            covered
+              ? {
+                  on: following,
+                  onChange: (on) => store.setFollowMain(device.id, z.zone, on),
+                }
+              : undefined
+          }
+          zoneError={entry.zoneErrors[z.zone] ?? null}
+        />
+      );
+    };
+    const overrides = zones.filter((z) => coveredByMain.includes(z.zone));
     body = (
       <>
         <Tabs
@@ -157,20 +215,24 @@ export function DeviceDetail({
           >
             {hasDeviceArt(device.kind) && (
               <div className="lighting-art">
-                <DeviceArt kind={device.kind} zoneColors={zoneColorsOf(s)} />
+                <DeviceArt kind={device.kind} zoneColors={zoneColorsOf(lighting)} />
               </div>
             )}
             <div className="card-stack">
-              {zones.map((z) => (
-                <LightingCard
-                  key={z.zone}
-                  deviceId={device.id}
-                  caps={z}
-                  state={s?.lighting.find((l) => l.zone === z.zone)}
-                  coveredZones={z.zone === "main" ? coveredByMain : undefined}
-                  mayBeOutdated={entry.staleZones.some((m) => m.zone === z.zone)}
-                />
-              ))}
+              {zones.filter((z) => !coveredByMain.includes(z.zone)).map(lightingCard)}
+              {overrides.length > 0 && (
+                <div className="zone-overrides" role="group" aria-labelledby={overridesId}>
+                  <div className="zone-overrides-head">
+                    <h2 id={overridesId} className="section-label">
+                      Zone overrides
+                    </h2>
+                    <p className="muted small">
+                      Every zone shows {ALL_LEDS_LABEL} unless you give it its own settings.
+                    </p>
+                  </div>
+                  {overrides.map(lightingCard)}
+                </div>
+              )}
             </div>
           </TabPanel>
         )}
@@ -240,7 +302,7 @@ export function DeviceDetail({
         </div>
         {hasDeviceArt(device.kind) && (
           <div className="device-hero">
-            <DeviceArt kind={device.kind} zoneColors={zoneColorsOf(state)} />
+            <DeviceArt kind={device.kind} zoneColors={zoneColorsOf(lighting)} />
           </div>
         )}
       </header>

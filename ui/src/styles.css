@@ -631,6 +631,25 @@ pre {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
 }
+/* All LEDs: the primary lighting zone. */
+.card-primary {
+  border-color: var(--color-accent-line);
+  background:
+    linear-gradient(var(--color-accent-softer), var(--color-accent-softer)), var(--color-surface);
+}
+/* Optional overrides of All LEDs, grouped under it. */
+.zone-overrides {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+.zone-overrides-head {
+  display: grid;
+  gap: var(--space-1);
+}
+.follow-switch {
+  font-weight: 600;
+}
 .card-header {
   display: flex;
   align-items: center;

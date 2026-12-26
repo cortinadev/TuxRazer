@@ -18,7 +18,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 ### Changed
 
 - New visual design: a top bar with the sections (Devices, Profiles, Diagnostics), a device sidebar with the OpenRazer daemon status at the bottom, and device pages split into Performance, Lighting and Buttons tabs (only tabs the device supports are shown). Styles come from design tokens (`ui/src/styles/tokens.css`). Device illustrations are original, generic line art; the Buttons tab draws the remappable inputs the backend reports around a mouse outline.
-- The main lighting zone is labelled "All LEDs" on multi-zone devices, and other zones it may have changed are flagged.
+- The main lighting zone is labelled "All LEDs" on multi-zone devices and is the primary lighting zone. Other zones are optional overrides with a "Same as All LEDs" switch (on by default). With the switch off, TuxRazer re-applies the zone's own effect and brightness after every All LEDs write. The choice is stored in `$XDG_CONFIG_HOME/tuxrazer/lighting.json`. Profiles write All LEDs before the zones it covers.
 - A device that does not acknowledge a command is reported as a timeout, not as disconnected.
 - Macros are limited to 900 compiled steps after text expansion (on es, accented characters count 2).
 - Deleting the applied remap profile stops remapping.

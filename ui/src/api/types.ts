@@ -4,6 +4,7 @@ import type { ApplyReport } from "../bindings/ApplyReport";
 import type { BackendStatus } from "../bindings/BackendStatus";
 import type { Device } from "../bindings/Device";
 import type { DeviceEvent } from "../bindings/DeviceEvent";
+import type { DeviceLightingPrefs } from "../bindings/DeviceLightingPrefs";
 import type { DeviceRemapState } from "../bindings/DeviceRemapState";
 import type { DeviceState } from "../bindings/DeviceState";
 import type { DiagnosticReport } from "../bindings/DiagnosticReport";
@@ -27,6 +28,8 @@ export const Commands = {
   deleteProfile: "delete_profile",
   applyProfile: "apply_profile",
   profileFromDevice: "profile_from_device",
+  lightingPrefs: "lighting_prefs",
+  saveLightingPrefs: "save_lighting_prefs",
   remapStatus: "remap_status",
   deviceRemapState: "device_remap_state",
   listRemapProfiles: "list_remap_profiles",
@@ -56,6 +59,13 @@ export interface TuxApi {
   applyProfile(profileId: string, deviceId: string): Promise<ApplyReport>;
   /** Builds (but does not save) a profile from the device's current state. */
   profileFromDevice(deviceId: string, name: string): Promise<Profile>;
+  /**
+   * The device's locally stored "All LEDs" overrides (zones not listed follow
+   * All LEDs). Reads a config file only; never touches the device.
+   */
+  lightingPrefs(deviceId: string): Promise<DeviceLightingPrefs>;
+  /** Stores the device's overrides. Writes a config file only; never the device. */
+  saveLightingPrefs(deviceId: string, prefs: DeviceLightingPrefs): Promise<DeviceLightingPrefs>;
   /** Whether input-remapper is installed, running and supports gestures. */
   remapStatus(): Promise<RemapStatus>;
   /** Remappable inputs of a device and what TuxRazer currently applies to it. */

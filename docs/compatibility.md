@@ -24,7 +24,7 @@ Notes:
 - Source: `docs/research.md` section 4 (OpenRazer v3.12.5 and master `d2ef627`). "Source-level" means the driver id table, daemon class and udev rule exist, not that anyone tested it.
 - **Docked mice:** upstream OpenRazer (release or master) has no docked-mouse support; the Mouse Dock Pro exposes lighting only. See [install](install.md#3-docked-mice-optional-unofficial-patch).
 - **Dock lighting regression on master:** every Mouse Dock Pro lighting write failed with `ETIMEDOUT`, because commit `2fdd8054` aborts the effect write when the dock does not acknowledge `set_device_mode` (v3.12.5 ignored that error). The patched build fixes it.
-- **"All LEDs":** on multi-zone mice the main zone drives every LED, including the logo, while the daemon keeps reporting the logo's old effect. The UI labels it "All LEDs" and marks other zones as possibly outdated.
+- **"All LEDs":** on multi-zone mice the main zone drives every LED, including the logo, while the daemon keeps reporting the logo's old effect. The UI labels it "All LEDs" and treats it as the primary zone. Each other zone either follows it (the default) or keeps its own settings, which TuxRazer re-applies after every All LEDs write. A zone is marked as possibly outdated only when re-applying its settings failed.
 - Mock tests run in CI against fixtures in `crates/tuxrazer-mock` and the TypeScript mock. They verify TuxRazer's logic (capability mapping, validation, diff-apply), not hardware behaviour.
 - The Cobra fixture mimics an OpenRazer master device; with a released OpenRazer (3.12.x) it will not appear.
 

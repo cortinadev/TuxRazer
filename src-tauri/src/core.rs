@@ -5,9 +5,12 @@ use crate::dpi_cycle;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use tuxrazer_core::lighting::{
+    DeviceLightingPrefs, LightingPrefsStore, check_device_prefs, zones_covered_by_main,
+};
 use tuxrazer_core::profiles::{
-    ProfileStore, check_profile, diff, new_profile_id, now_rfc3339, profile_targets,
-    settings_from_state, validate_profile_id,
+    ProfileStore, check_profile, new_profile_id, now_rfc3339, plan_apply, profile_settings,
+    profile_targets, validate_profile_id,
 };
 use tuxrazer_core::remap::{DeviceRemapState, RemapProfile, RemapStatus};
 use tuxrazer_core::validate::{validate_change, validate_device_id, validate_effect_params};
@@ -18,11 +21,15 @@ pub struct AppCore {
     pub provider: Arc<dyn DeviceProvider>,
     profiles: Result<ProfileStore, TuxError>,
     remap: RemapService,
+    lighting: Result<LightingPrefsStore, TuxError>,
     /// Last state seen per device, so the poller emits only real changes.
     last_states: Mutex<HashMap<DeviceId, DeviceState>>,
     /// TuxRazer's DPI cycling per device (`dpi_cycle`), while a profile
     /// keeps its DPI button in driver mode without binding DPI click.
     dpi_cyclers: Mutex<HashMap<DeviceId, Cycler>>,
+    /// Zones covered by All LEDs that a `main` write repainted since they
+    /// were last written directly: the daemon's report for them is outdated.
+    repainted: Mutex<HashMap<DeviceId, Vec<LightingZone>>>,
 }
 
 struct Cycler {
@@ -46,14 +53,25 @@ impl AppCore {
             provider,
             profiles,
             remap: RemapService::new(),
+            lighting: Err(TuxError::new(
+                ErrorKind::Io,
+                "Lighting preferences are not available",
+            )),
             last_states: Mutex::new(HashMap::new()),
             dpi_cyclers: Mutex::new(HashMap::new()),
+            repainted: Mutex::new(HashMap::new()),
         }
     }
 
     /// Replaces the remap service (tests: fake sysfs, private bus).
     pub fn with_remap(mut self, remap: RemapService) -> Self {
         self.remap = remap;
+        self
+    }
+
+    /// Sets where per-device lighting overrides are stored.
+    pub fn with_lighting_prefs(mut self, store: TuxResult<LightingPrefsStore>) -> Self {
+        self.lighting = store;
         self
     }
 
@@ -66,6 +84,32 @@ impl AppCore {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(id.to_owned(), state.clone());
+    }
+
+    /// Tracks which covered zones a successful write made outdated.
+    fn note_write(&self, id: &str, caps: &Capabilities, change: &SettingChange) {
+        let zone = match change {
+            SettingChange::Brightness { zone, .. } | SettingChange::Effect { zone, .. } => *zone,
+            _ => return,
+        };
+        let mut g = self.repainted.lock().unwrap_or_else(|e| e.into_inner());
+        if zone == LightingZone::Main {
+            let covered = zones_covered_by_main(caps);
+            if !covered.is_empty() {
+                g.insert(id.to_owned(), covered);
+            }
+        } else if let Some(zones) = g.get_mut(id) {
+            zones.retain(|z| *z != zone);
+        }
+    }
+
+    fn repainted_zones(&self, id: &str) -> Vec<LightingZone> {
+        self.repainted
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub async fn backend_status(&self) -> BackendStatus {
@@ -108,6 +152,7 @@ impl AppCore {
         let dev = self.device(id).await?;
         validate_change(&dev.capabilities, change)?;
         self.provider.apply(id, change).await?;
+        self.note_write(id, &dev.capabilities, change);
         self.device_state(id).await
     }
 
@@ -161,7 +206,8 @@ impl AppCore {
             ));
         }
         let current = self.provider.device_state(device_id).await?;
-        let (to_write, unchanged) = diff(&dev.capabilities, &current, &profile.settings);
+        // All LEDs first, then the zones it covers (see `plan_apply`).
+        let (to_write, unchanged) = plan_apply(&dev.capabilities, &current, &profile.settings);
         let mut report = ApplyReport {
             applied: vec![],
             unchanged,
@@ -173,7 +219,10 @@ impl AppCore {
                 Err(e) => Err(e),
             };
             match res {
-                Ok(()) => report.applied.push(change),
+                Ok(()) => {
+                    self.note_write(device_id, &dev.capabilities, &change);
+                    report.applied.push(change);
+                }
                 Err(error) => report.failed.push(FailedChange { change, error }),
             }
         }
@@ -188,6 +237,7 @@ impl AppCore {
     pub async fn profile_from_device(&self, device_id: &str, name: &str) -> TuxResult<Profile> {
         let dev = self.device(device_id).await?;
         let state = self.provider.device_state(device_id).await?;
+        let prefs = self.stored_lighting_prefs(&dev.id);
         let now = now_rfc3339();
         let p = Profile {
             schema_version: PROFILE_SCHEMA_VERSION,
@@ -195,12 +245,50 @@ impl AppCore {
             name: name.trim().to_owned(),
             device_id: Some(dev.id.clone()),
             vid_pid: dev.vid_pid,
-            settings: settings_from_state(&dev.capabilities, &state),
+            settings: profile_settings(
+                &dev.capabilities,
+                &state,
+                &prefs,
+                &self.repainted_zones(&dev.id),
+            ),
             created_at: now.clone(),
             updated_at: now,
         };
         check_profile(&p)?;
         Ok(p)
+    }
+
+    // --------------------------------------------------- lighting overrides
+
+    fn lighting_store(&self) -> TuxResult<&LightingPrefsStore> {
+        self.lighting.as_ref().map_err(Clone::clone)
+    }
+
+    /// Stored overrides, or none (every zone follows All LEDs) if unreadable.
+    fn stored_lighting_prefs(&self, device_id: &str) -> DeviceLightingPrefs {
+        self.lighting_store()
+            .and_then(|s| s.get(device_id))
+            .unwrap_or_else(|e| {
+                tracing::warn!("Ignoring lighting preferences: {e}");
+                DeviceLightingPrefs::default()
+            })
+    }
+
+    /// Reads the stored overrides; never touches the device.
+    pub fn lighting_prefs(&self, device_id: &str) -> TuxResult<DeviceLightingPrefs> {
+        validate_device_id(device_id)?;
+        self.lighting_store()?.get(device_id)
+    }
+
+    /// Stores the overrides; never touches the device.
+    pub fn save_lighting_prefs(
+        &self,
+        device_id: &str,
+        prefs: &DeviceLightingPrefs,
+    ) -> TuxResult<DeviceLightingPrefs> {
+        validate_device_id(device_id)?;
+        check_device_prefs(prefs)?;
+        self.lighting_store()?.set(device_id, prefs)
     }
 
     // ------------------------------------------------------------ remapping
@@ -457,6 +545,191 @@ mod tests {
 
         core.delete_profile(&p.id).unwrap();
         assert!(core.list_profiles().unwrap().is_empty());
+    }
+
+    const BLUE: Rgb = Rgb { r: 0, g: 0, b: 255 };
+
+    fn logo_of(lighting: &[ZoneState]) -> ZoneState {
+        lighting
+            .iter()
+            .find(|z| z.zone == LightingZone::Logo)
+            .cloned()
+            .unwrap()
+    }
+
+    fn effect(zone: LightingZone, effect: Effect) -> SettingChange {
+        SettingChange::Effect { zone, effect }
+    }
+
+    fn lighting_core() -> (MockProvider, AppCore, tempfile::TempDir) {
+        let (m, core, dir) = setup();
+        let core = core.with_lighting_prefs(Ok(LightingPrefsStore::new(
+            dir.path().join("cfg").join("lighting.json"),
+        )));
+        (m, core, dir)
+    }
+
+    fn custom_logo(effect: Option<Effect>, brightness: Option<f64>) -> DeviceLightingPrefs {
+        DeviceLightingPrefs {
+            zones: vec![tuxrazer_core::lighting::ZoneOverride {
+                zone: LightingZone::Logo,
+                follow_main: false,
+                effect,
+                brightness,
+            }],
+        }
+    }
+
+    #[tokio::test]
+    async fn lighting_prefs_are_stored_without_device_writes() {
+        let (m, core, _d) = lighting_core();
+        let id = fixtures::COBRA_ID;
+        let before = m.device_state(id).await.unwrap();
+        assert_eq!(
+            core.lighting_prefs(id).unwrap(),
+            DeviceLightingPrefs::default()
+        );
+        let prefs = custom_logo(Some(Effect::Static { color: RED }), Some(40.0));
+        assert_eq!(core.save_lighting_prefs(id, &prefs).unwrap(), prefs);
+        assert_eq!(core.lighting_prefs(id).unwrap(), prefs);
+        assert_eq!(m.device_state(id).await.unwrap(), before);
+
+        // Validated input.
+        let e = core.lighting_prefs("../x").unwrap_err();
+        assert_eq!(e.kind, ErrorKind::Invalid);
+        let mut bad = prefs.clone();
+        bad.zones[0].zone = LightingZone::Main;
+        assert_eq!(
+            core.save_lighting_prefs(id, &bad).unwrap_err().kind,
+            ErrorKind::Invalid
+        );
+        bad = prefs.clone();
+        bad.zones[0].brightness = Some(101.0);
+        assert_eq!(
+            core.save_lighting_prefs(id, &bad).unwrap_err().kind,
+            ErrorKind::Invalid
+        );
+
+        // Without a store the commands fail cleanly.
+        let (_m, plain, _d) = setup();
+        assert_eq!(plain.lighting_prefs(id).unwrap_err().kind, ErrorKind::Io);
+    }
+
+    #[tokio::test]
+    async fn apply_profile_writes_all_leds_before_overrides() {
+        let (m, core, _d) = lighting_core();
+        let id = fixtures::COBRA_ID;
+        // The logo reports red, then an All LEDs write repaints it: the
+        // daemon keeps reporting red while the logo really shows spectrum.
+        core.apply_setting(
+            id,
+            &effect(LightingZone::Logo, Effect::Static { color: RED }),
+        )
+        .await
+        .unwrap();
+        core.apply_setting(id, &effect(LightingZone::Main, Effect::Spectrum))
+            .await
+            .unwrap();
+        assert_eq!(
+            logo_of(&m.device_state(id).await.unwrap().lighting).effect,
+            Some(Effect::Static { color: RED })
+        );
+        assert_eq!(
+            logo_of(&m.actual_lighting(id).unwrap()).effect,
+            Some(Effect::Spectrum)
+        );
+
+        // A profile listing the logo first: main is still written first, and
+        // the logo is written although the daemon reports it as current.
+        let mut p = core.profile_from_device(id, "Logo red").await.unwrap();
+        p.settings = vec![
+            effect(LightingZone::Logo, Effect::Static { color: RED }),
+            effect(LightingZone::Main, Effect::Static { color: BLUE }),
+        ];
+        let p = core.save_profile(&p).unwrap();
+        let (r, _) = core.apply_profile(&p.id, id).await.unwrap();
+        assert_eq!(
+            r.applied,
+            vec![
+                effect(LightingZone::Main, Effect::Static { color: BLUE }),
+                effect(LightingZone::Logo, Effect::Static { color: RED }),
+            ]
+        );
+        let actual = m.actual_lighting(id).unwrap();
+        assert_eq!(logo_of(&actual).effect, Some(Effect::Static { color: RED }));
+        assert_eq!(
+            actual[0].effect,
+            Some(Effect::Static { color: BLUE }),
+            "main"
+        );
+    }
+
+    #[tokio::test]
+    async fn profile_from_device_captures_overrides() {
+        let (_m, core, _d) = lighting_core();
+        let id = fixtures::COBRA_ID;
+        let logo_settings = |p: &Profile| -> Vec<SettingChange> {
+            p.settings
+                .iter()
+                .filter(|c| {
+                    matches!(
+                        c,
+                        SettingChange::Effect {
+                            zone: LightingZone::Logo,
+                            ..
+                        } | SettingChange::Brightness {
+                            zone: LightingZone::Logo,
+                            ..
+                        }
+                    )
+                })
+                .cloned()
+                .collect()
+        };
+        // Fresh: the logo is captured as reported (wave, 50%).
+        let p = core.profile_from_device(id, "A").await.unwrap();
+        assert!(logo_settings(&p).contains(&effect(
+            LightingZone::Logo,
+            Effect::Wave {
+                direction: WaveDirection::Right
+            }
+        )));
+
+        // Following All LEDs after a main write: captured as main.
+        core.apply_setting(
+            id,
+            &effect(LightingZone::Main, Effect::Static { color: BLUE }),
+        )
+        .await
+        .unwrap();
+        let p = core.profile_from_device(id, "B").await.unwrap();
+        assert!(
+            logo_settings(&p).contains(&effect(LightingZone::Logo, Effect::Static { color: BLUE }))
+        );
+
+        // A custom logo: its own stored configuration.
+        let prefs = custom_logo(Some(Effect::Static { color: RED }), Some(10.0));
+        core.save_lighting_prefs(id, &prefs).unwrap();
+        let p = core.profile_from_device(id, "C").await.unwrap();
+        assert_eq!(
+            logo_settings(&p),
+            vec![
+                SettingChange::Brightness {
+                    zone: LightingZone::Logo,
+                    value: 10.0
+                },
+                effect(LightingZone::Logo, Effect::Static { color: RED }),
+            ]
+        );
+
+        // Writing the logo directly makes its report trustworthy again.
+        core.save_lighting_prefs(id, &DeviceLightingPrefs::default())
+            .unwrap();
+        core.apply_setting(id, &effect(LightingZone::Logo, Effect::Spectrum))
+            .await
+            .unwrap();
+        let p = core.profile_from_device(id, "D").await.unwrap();
+        assert!(logo_settings(&p).contains(&effect(LightingZone::Logo, Effect::Spectrum)));
     }
 
     #[tokio::test]

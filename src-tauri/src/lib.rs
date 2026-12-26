@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Emitter, Manager, WindowEvent};
 use tuxrazer_core::ipc::{DEVICE_EVENT, PROVIDER_ENV};
+use tuxrazer_core::lighting::LightingPrefsStore;
 use tuxrazer_core::profiles::ProfileStore;
 use tuxrazer_core::{DeviceEvent, DeviceProvider};
 
@@ -78,7 +79,11 @@ pub fn run() {
     if let Err(e) = &store {
         tracing::warn!("Profiles disabled: {e}");
     }
-    let core = Arc::new(AppCore::new(provider, store));
+    let lighting = LightingPrefsStore::open_default();
+    if let Err(e) = &lighting {
+        tracing::warn!("Lighting preferences disabled: {e}");
+    }
+    let core = Arc::new(AppCore::new(provider, store).with_lighting_prefs(lighting));
 
     let result = tauri::Builder::default()
         .manage(core.clone())
@@ -94,6 +99,8 @@ pub fn run() {
             commands::delete_profile,
             commands::apply_profile,
             commands::profile_from_device,
+            commands::lighting_prefs,
+            commands::save_lighting_prefs,
             commands::remap_status,
             commands::device_remap_state,
             commands::list_remap_profiles,
