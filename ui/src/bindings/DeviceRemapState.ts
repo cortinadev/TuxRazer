@@ -16,4 +16,20 @@ activeProfileId: string | null,
 /**
  * e.g. "RUNNING", "STOPPED", "NO_GRAB" from input-remapper.
  */
-injectionState: string | null, };
+injectionState: string | null, 
+/**
+ * `Some` only for a device with `requires_driver_mode` inputs whose
+ * mode could be read: `true` in driver mode, `false` in normal mode.
+ */
+driverMode: boolean | null, 
+/**
+ * The applied profile no longer compiles to the preset input-remapper
+ * runs (the device's nodes or group changed, e.g. after a driver
+ * update, or the profile was edited): it should be applied again.
+ */
+presetStale: boolean, 
+/**
+ * Why TuxRazer cannot cycle DPI stages on a short DPI-button press
+ * while the device is in driver mode, if it cannot.
+ */
+dpiCycleNote: string | null, };

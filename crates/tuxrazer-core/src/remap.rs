@@ -38,6 +38,12 @@ pub struct RemapInput {
     pub label: String,
     /// Left/right mouse buttons cannot be gesture buttons (as in MacRazer).
     pub gesture_capable: bool,
+    /// The device reports this input only in driver mode (the Cobra
+    /// HyperSpeed's DPI button through TuxRazer's patched OpenRazer
+    /// driver). Applying a profile that binds it switches the device to
+    /// driver mode, where its firmware stops cycling DPI by itself.
+    #[serde(default)]
+    pub requires_driver_mode: bool,
 }
 
 /// Keys pressed together, in order; one element = a single key/button.
@@ -168,4 +174,17 @@ pub struct DeviceRemapState {
     pub active_profile_id: Option<String>,
     /// e.g. "RUNNING", "STOPPED", "NO_GRAB" from input-remapper.
     pub injection_state: Option<String>,
+    /// `Some` only for a device with `requires_driver_mode` inputs whose
+    /// mode could be read: `true` in driver mode, `false` in normal mode.
+    #[serde(default)]
+    pub driver_mode: Option<bool>,
+    /// The applied profile no longer compiles to the preset input-remapper
+    /// runs (the device's nodes or group changed, e.g. after a driver
+    /// update, or the profile was edited): it should be applied again.
+    #[serde(default)]
+    pub preset_stale: bool,
+    /// Why TuxRazer cannot cycle DPI stages on a short DPI-button press
+    /// while the device is in driver mode, if it cannot.
+    #[serde(default)]
+    pub dpi_cycle_note: Option<String>,
 }

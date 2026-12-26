@@ -13,4 +13,11 @@ label: string,
 /**
  * Left/right mouse buttons cannot be gesture buttons (as in MacRazer).
  */
-gestureCapable: boolean, };
+gestureCapable: boolean, 
+/**
+ * The device reports this input only in driver mode (the Cobra
+ * HyperSpeed's DPI button through TuxRazer's patched OpenRazer
+ * driver). Applying a profile that binds it switches the device to
+ * driver mode, where its firmware stops cycling DPI by itself.
+ */
+requiresDriverMode: boolean, };
