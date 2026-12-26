@@ -139,11 +139,10 @@ fn dock_without_docked_mouse_and_wired_mouse() {
     assert_eq!(devs[1].vid_pid, Some(vp(0x00DB)));
 }
 
-/// BUG (very low, contrived input): `link_docked` does not exclude the
+/// Was a bug (very low, contrived input): `link_docked` did not exclude the
 /// device itself from the dock candidates. The UI's groupByParent already
 /// tolerates self-references.
 #[test]
-#[ignore = "BUG: topology.rs link_docked can make a docked accessory its own parent"]
 fn self_parenting_is_impossible() {
     // A device that is both "dock"-named and docked never becomes its own parent.
     let tmp = tempfile::tempdir().unwrap();

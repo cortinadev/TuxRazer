@@ -60,7 +60,8 @@ pub fn paired_pid_query(devices: &[Device]) -> Option<VidPid> {
 /// that is the dock's, which would be misleading, so it is replaced by
 /// `paired` (the dock's VID/PID and the PID read from its `paired_pid`) when
 /// that matches, and cleared otherwise. `parent_id` is the only dock
-/// (Accessory named "...Dock...") reporting the same VID/PID, else `None`.
+/// (Accessory named "...Dock...") reporting the same VID/PID, else `None`;
+/// a device is never its own parent.
 pub fn link_docked(devices: &mut [Device], paired: Option<(VidPid, u16)>) {
     let docks: Vec<(String, Option<VidPid>)> = devices
         .iter()
@@ -76,7 +77,7 @@ pub fn link_docked(devices: &mut [Device], paired: Option<(VidPid, u16)>) {
         let reported = d.vid_pid;
         let mut parents = docks
             .iter()
-            .filter(|(_, vp)| reported.is_some() && *vp == reported);
+            .filter(|(id, vp)| *id != d.id && reported.is_some() && *vp == reported);
         d.parent_id = match (parents.next(), parents.next()) {
             (Some((id, _)), None) => Some(id.clone()),
             _ => None,
