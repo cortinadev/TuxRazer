@@ -6,7 +6,7 @@
 # (https://aur.archlinux.org/packages/input-remapper, maintainer Julien Virey).
 # The only change is 0001-add-gesture-macro-task.patch, applied in prepare().
 # Same package name and conflicts, so it replaces the stock package; the
-# pkgrel 1.1 sorts above the AUR's 2.2.1-1 (vercmp 2.2.1-1.1 2.2.1-1 = 1),
+# pkgrel 1.2 sorts above the AUR's 2.2.1-1 (vercmp 2.2.1-1.2 2.2.1-1 = 1),
 # and the next AUR release (2.2.2-1 or 2.2.1-2) sorts above this one.
 #
 # The gesture semantics follow MacRazer (https://github.com/SorcRR/MacRazer,
@@ -17,7 +17,7 @@
 
 pkgname=input-remapper
 pkgver=2.2.1
-pkgrel=1.1
+pkgrel=1.2
 pkgdesc="A tool to change and program the mapping of your input device buttons (with gesture() macro)"
 arch=('any')
 url="https://github.com/sezanzeb/input-remapper"
@@ -29,7 +29,7 @@ conflicts=("$pkgname-bin" "$pkgname-git" 'key-mapper')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$pkgver.tar.gz"
         "0001-add-gesture-macro-task.patch")
 sha256sums=('6ad3d58829e29f2943cbc874b910a94e699428547240f3e5b2a4acbd34e62d2f'
-            'f8be93cdc63034c124e142f98b4988414c84a08cb12f2ec0b94521bbd657fbf2')
+            '2ec7bf74fe78a8feb3adc19bd64c9ace9cf0c635b47cfc632fcdeb62d4db0930')
 
 prepare() {
   cd "$pkgname-$pkgver"
