@@ -2,9 +2,9 @@
 //! QA round 1: `AppCore` command logic over the mock provider.
 
 use std::sync::Arc;
+use tuxrazer_app::core::AppCore;
 use tuxrazer_core::profiles::ProfileStore;
 use tuxrazer_core::*;
-use tuxrazer_lib::core::AppCore;
 use tuxrazer_mock::{MockProvider, fixtures};
 
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
@@ -224,6 +224,6 @@ async fn select_provider_by_env_value() {
         // Case-insensitive since QA round 1.
         (Some("MOCK"), "mock"),
     ] {
-        assert_eq!(tuxrazer_lib::select_provider(v).name(), name, "{v:?}");
+        assert_eq!(tuxrazer_app::select_provider(v).name(), name, "{v:?}");
     }
 }

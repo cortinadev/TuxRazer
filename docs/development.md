@@ -51,7 +51,7 @@ Run one crate: `cargo test -p tuxrazer-diag`. `pnpm -C ui format` fixes formatti
 
 ## The mock provider
 
-`tuxrazer-mock` implements `DeviceProvider` in memory with three fixtures (Huntsman V2 TKL, Mouse Dock Pro, Cobra HyperSpeed) and hooks to simulate hotplug, daemon loss and state changes. `AppCore` is written to be testable against it without Tauri (`src-tauri/src/core.rs` tests). The UI has its own TypeScript mock (`ui/src/api/mock.ts`) with a developer toolbar. Fixtures are not evidence of hardware support.
+`tuxrazer-mock` implements `DeviceProvider` in memory with three fixtures (Huntsman V2 TKL, Mouse Dock Pro, Cobra HyperSpeed) and hooks to simulate hotplug, daemon loss and state changes. `AppCore` is written to be testable against it without Tauri (`crates/tuxrazer-app` tests). The UI has its own TypeScript mock (`ui/src/api/mock.ts`) with a developer toolbar. Fixtures are not evidence of hardware support.
 
 ## OpenRazer provider tests
 

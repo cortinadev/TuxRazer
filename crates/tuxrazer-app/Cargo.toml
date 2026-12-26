@@ -1,0 +1,31 @@
+[package]
+name = "tuxrazer-app"
+description = "TuxRazer application layer: command logic, background tasks and product images, independent of any UI toolkit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# `net` for AsyncFd (the DPI button's hidraw node, read without blocking).
+tokio = { workspace = true, features = ["net"] }
+futures-util.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+rustls.workspace = true
+sha2.workspace = true
+base64.workspace = true
+dirs.workspace = true
+tuxrazer-core.workspace = true
+tuxrazer-mock.workspace = true
+tuxrazer-openrazer.workspace = true
+tuxrazer-remap.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
+tempfile.workspace = true
+tuxrazer-diag.workspace = true

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Command logic, independent of Tauri so it can be unit-tested with the mock.
+//! Command logic, independent of any UI toolkit so it can be unit-tested with the mock.
 
 use crate::dpi_cycle;
 use std::collections::HashMap;

@@ -1,0 +1,43 @@
+[package]
+name = "tuxrazer-gui"
+description = "TuxRazer native UI (Slint)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+# Slint 1.19 needs Rust 1.95.
+rust-version = "1.95"
+publish = false
+
+[[bin]]
+name = "tuxrazer-gui"
+path = "src/main.rs"
+
+[dependencies]
+# Winit backend with the FemtoVG (OpenGL) renderer and the software renderer
+# as fallback; see main.rs for SLINT_BACKEND.
+slint = { version = "1.19", default-features = false, features = [
+  "std",
+  "compat-1-2",
+  "accessibility",
+  "backend-winit",
+  "renderer-femtovg",
+  "renderer-software",
+] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tuxrazer-app.workspace = true
+tuxrazer-core.workspace = true
+
+[build-dependencies]
+slint-build = "1.19"
+
+[dev-dependencies]
+# Headless window for the smoke test; must match slint exactly.
+i-slint-backend-testing = "=1.19.1"
+tokio = { workspace = true, features = ["rt", "macros"] }
+tempfile.workspace = true
+tuxrazer-mock.workspace = true
+tuxrazer-core.workspace = true

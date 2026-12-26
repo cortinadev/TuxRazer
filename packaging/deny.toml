@@ -47,6 +47,25 @@ allow = [
   "CDLA-Permissive-2.0",
   "bzip2-1.0.6",
 ]
+# Slint (the native UI in crates/tuxrazer-gui) is offered as
+# "GPL-3.0-only OR LicenseRef-Slint-Royalty-free-2.0 OR LicenseRef-Slint-Software-3.0".
+# We use it under GPL-3.0-only. TuxRazer's own code stays GPL-3.0-or-later;
+# a binary that links Slint is distributed under GPLv3, which "or later"
+# permits. Allowed for the Slint crates only, so nothing else can narrow
+# the project to v3-only.
+exceptions = [
+  { crate = "slint", allow = ["GPL-3.0-only"] },
+  { crate = "slint-build", allow = ["GPL-3.0-only"] },
+  { crate = "slint-macros", allow = ["GPL-3.0-only"] },
+  { crate = "i-slint-backend-selector", allow = ["GPL-3.0-only"] },
+  { crate = "i-slint-backend-winit", allow = ["GPL-3.0-only"] },
+  { crate = "i-slint-common", allow = ["GPL-3.0-only"] },
+  { crate = "i-slint-compiler", allow = ["GPL-3.0-only"] },
+  { crate = "i-slint-core", allow = ["GPL-3.0-only"] },
+  { crate = "i-slint-core-macros", allow = ["GPL-3.0-only"] },
+  { crate = "i-slint-renderer-femtovg", allow = ["GPL-3.0-only"] },
+  { crate = "i-slint-renderer-software", allow = ["GPL-3.0-only"] },
+]
 # Private workspace crates (publish = false) are not checked.
 private = { ignore = true }
 

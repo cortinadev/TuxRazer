@@ -2,10 +2,10 @@
 //! Thin Tauri wrappers over `AppCore`; names and arguments follow
 //! `tuxrazer_core::ipc`.
 
-use crate::core::AppCore;
-use crate::images::ImageService;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
+use tuxrazer_app::core::AppCore;
+use tuxrazer_app::images::ImageService;
 use tuxrazer_core::images::{DeviceImage, ImagePrefs};
 use tuxrazer_core::ipc::DEVICE_EVENT;
 use tuxrazer_core::lighting::DeviceLightingPrefs;

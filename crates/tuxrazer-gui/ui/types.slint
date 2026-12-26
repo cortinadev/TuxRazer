@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// View-model structs filled from Rust (src/view.rs).
+
+export struct DeviceRow {
+    id: string,
+    name: string,
+    // Icon name (see Icon in widgets.slint).
+    kind: string,
+    sub: string,
+    connected: bool,
+    selected: bool,
+    // 0 for top level, 1 for a device nested under its dock.
+    depth: int,
+    connection-icon: string,
+    connection-label: string,
+    has-battery: bool,
+    battery-text: string,
+    battery-low: bool,
+    charging: bool,
+    accessible-text: string,
+}
+
+export struct ChildLink {
+    id: string,
+    name: string,
+    separator: string,
+}
+
+export struct TabItem {
+    id: string,
+    label: string,
+    icon: string,
+}
+
+export struct DaemonView {
+    // "on", "off" or "pending"
+    tone: string,
+    text: string,
+}
+
+export struct BannerView {
+    shown: bool,
+    detail: string,
+}
+
+// What the main area shows.
+export struct PageView {
+    // "loading", "backend-down", "permission", "error", "empty", "select",
+    // "device", "profiles" or "diagnostics"
+    kind: string,
+    title: string,
+    message: string,
+    detail: string,
+}
+
+export struct HeaderView {
+    name: string,
+    full-name: string,
+    kind: string,
+    kind-label: string,
+    connected: bool,
+    // "Wired", "Docked on", … Empty when unknown.
+    connection: string,
+    parent-id: string,
+    parent-name: string,
+    meta: string,
+    has-photo: bool,
+}
+
+// The device page body below the header.
+export struct BodyView {
+    // "unsupported", "permission", "loading", "error" or "tabs"
+    kind: string,
+    title: string,
+    message: string,
+    detail: string,
+    current-tab: string,
+}
+
+export struct StageChip {
+    index: int,
+    label: string,
+    selected: bool,
+}
+
+export struct DpiView {
+    visible: bool,
+    unreadable: bool,
+    stages-supported: bool,
+    separate-xy: bool,
+    locked: bool,
+    xy-independent: bool,
+    min: float,
+    max: float,
+    step: float,
+    x: float,
+    y: float,
+    x-text: string,
+    y-text: string,
+    x-message: string,
+    y-message: string,
+    dirty: bool,
+    status: string,
+    error-title: string,
+    error-message: string,
+}
+
+export struct PollOption {
+    hz: int,
+    label: string,
+    selected: bool,
+}
+
+export struct PollView {
+    visible: bool,
+    unreadable: bool,
+    dirty: bool,
+    status: string,
+    error-title: string,
+    error-message: string,
+}
+
+export struct BatteryView {
+    visible: bool,
+    readable: bool,
+    percent: int,
+    // "low", "mid" or "ok"
+    level: string,
+    charging-supported: bool,
+    // "charging", "battery" or "unknown"
+    charging: string,
+}
+
+export struct PowerView {
+    visible: bool,
+    idle-visible: bool,
+    idle-unreadable: bool,
+    idle-min: float,
+    idle-max: float,
+    idle-step: float,
+    idle-value: float,
+    idle-text: string,
+    threshold-visible: bool,
+    threshold-unreadable: bool,
+    threshold-min: float,
+    threshold-max: float,
+    threshold-value: float,
+    threshold-text: string,
+    dirty: bool,
+    status: string,
+    error-title: string,
+    error-message: string,
+}

@@ -14,6 +14,11 @@ file carries SPDX-License-Identifier: GPL-3.0-or-later. If code is ever
 copied, it must be listed here with its licence and copyright notices
 preserved.
 
+LINKED LIBRARY UNDER A NARROWER LICENCE
+- Slint (https://slint.dev), used by crates/tuxrazer-gui under GPL-3.0-only,
+  one of its three licence options. Binaries that include it are distributed
+  under GPLv3, which TuxRazer's GPL-3.0-or-later permits.
+
 RUNTIME DEPENDENCY (used over D-Bus, not linked or copied)
 - OpenRazer (https://github.com/openrazer/openrazer)
   GPL-2.0-or-later. The device backend; TuxRazer talks to its daemon.
