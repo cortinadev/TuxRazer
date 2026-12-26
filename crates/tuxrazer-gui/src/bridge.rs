@@ -26,6 +26,7 @@ pub struct Bridge {
     last_lighting: RefCell<Option<LightingViewData>>,
     photo_key: RefCell<Option<PhotoKey>>,
     pub(crate) remap: crate::remap_ctl::RemapModels,
+    editor: crate::editor_ctl::EditorModels,
 }
 
 impl Bridge {
@@ -37,6 +38,7 @@ impl Bridge {
             last_lighting: RefCell::default(),
             photo_key: RefCell::default(),
             remap: crate::remap_ctl::RemapModels::new(ui),
+            editor: crate::editor_ctl::EditorModels::new(ui),
         };
         let g = ui.global::<LightingBridge>();
         g.set_cards(ModelRc::from(b.cards.clone()));
@@ -101,6 +103,7 @@ impl Bridge {
         *last = Some(v);
         drop(last);
         self.remap.render(ui, ctrl);
+        self.editor.render(ui, ctrl);
     }
 
     fn render_photo(
@@ -188,4 +191,5 @@ pub fn wire(ui: &AppWindow, ctrl: &Arc<Controller>) {
     on!(on_apply, |c, z: SharedString| c.lighting_apply(&z));
     on!(on_revert, |c, z: SharedString| c.lighting_revert(&z));
     crate::remap_ctl::wire(ui, ctrl);
+    crate::editor_ctl::wire(ui, ctrl);
 }

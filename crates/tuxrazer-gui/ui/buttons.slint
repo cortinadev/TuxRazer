@@ -7,6 +7,7 @@ import { Theme } from "tokens.slint";
 import { Button, LinkButton, Muted, Notice, Switch } from "widgets.slint";
 import { Select } from "pickers.slint";
 import { MouseShapes } from "art.slint";
+import { HyprlandHelper, RemapEditor } from "editors.slint";
 
 export struct InputRowView {
     code: string,
@@ -435,6 +436,7 @@ export component ButtonsTab inherits VerticalLayout {
                     accessible-label: "Problems to fix before saving";
                     for m in RemapBridge.issues: InlineText { text: "• " + m; tone: "fail"; }
                 }
+                if v.has-draft && RemapEditor.hypr.shown: HyprlandHelper { }
                 if v.error != "": InlineText { text: v.error; tone: "fail"; }
                 if v.message != "": InlineText { text: v.message; tone: "ok"; }
                 if v.stale-applied: InlineText { text: "The saved version differs from what is applied. Press Save and apply to update it."; }

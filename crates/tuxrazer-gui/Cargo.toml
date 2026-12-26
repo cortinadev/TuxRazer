@@ -49,3 +49,7 @@ tokio = { workspace = true, features = ["rt", "macros"] }
 tempfile.workspace = true
 tuxrazer-mock.workspace = true
 tuxrazer-core.workspace = true
+# The remap smoke test reuses tuxrazer-remap's fakes (private bus, sysfs).
+tuxrazer-remap.workspace = true
+futures-util.workspace = true
+zbus.workspace = true

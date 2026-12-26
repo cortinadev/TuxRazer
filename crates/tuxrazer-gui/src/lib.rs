@@ -5,6 +5,8 @@ pub mod art;
 pub mod bridge;
 pub mod controller;
 pub mod diagnostics;
+pub mod editor_ctl;
+pub mod editor_view;
 pub mod evdev;
 pub mod format;
 pub mod forms;

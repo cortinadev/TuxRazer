@@ -4,7 +4,8 @@
 //! `SNAPSHOT_PHOTO=<png>` shows that image as the selected device's photo;
 //! `SNAPSHOT_PHOTO_URL=<url>` sets the URL it came from (photo calibration);
 //! `SNAPSHOT_STATIC=<#hex>` applies that static colour to All LEDs (mock);
-//! `SNAPSHOT_REMAP=mouse|keys` shows a sample Buttons tab (no input-remapper).
+//! `SNAPSHOT_REMAP=mouse|keys` shows a sample Buttons tab (no input-remapper);
+//! `SNAPSHOT_EDIT=<code>[:kind]` opens its binding editor.
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
@@ -76,6 +77,13 @@ fn main() {
     rt.block_on(tokio::time::sleep(std::time::Duration::from_millis(300)));
     if let (Ok(kind), Some(id)) = (std::env::var("SNAPSHOT_REMAP"), args.get(1)) {
         sample_remap(&mut ctrl.state(), id, &kind);
+        if let Ok(edit) = std::env::var("SNAPSHOT_EDIT") {
+            let (code, kind) = edit.split_once(':').unwrap_or((&edit, ""));
+            ctrl.state().buttons.edit(code);
+            if !kind.is_empty() {
+                ctrl.editor_kind(kind);
+            }
+        }
     }
     if let Some(tab) = args.get(2) {
         ctrl.select_tab(tab);

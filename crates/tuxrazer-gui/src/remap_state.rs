@@ -61,6 +61,10 @@ pub struct ButtonsState {
     /// Key list search and "Remapped only" filter.
     pub key_query: String,
     pub only_remapped: bool,
+    /// Hyprland helper: classic syntax, edited lines by key, last copied.
+    pub hypr_conf: bool,
+    pub hypr_edits: HashMap<String, String>,
+    pub hypr_copied: Option<String>,
 }
 
 impl ButtonsState {
@@ -352,7 +356,9 @@ impl AppState {
             return vec![];
         }
         let next = self.buttons.generation + 1;
+        let conf = self.buttons.hypr_conf;
         self.buttons = crate::remap_state::ButtonsState::for_device(&id, next);
+        self.buttons.hypr_conf = conf;
         vec![Effect::LoadRemap(id)]
     }
 

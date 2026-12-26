@@ -8,6 +8,7 @@ import { Pages, ProfilesPageView, ProfileRow, DiagPageView, DiagRow, ImagePrompt
 import { ProfilesPage } from "profiles.slint";
 import { DiagnosticsPage } from "diagnostics.slint";
 import { ImagePrompt } from "image_prompt.slint";
+import { BindingEditorDialog, RemapEditor, ComboView, KindOption, KeyCap, StepView, GSlotView, PickOption, EditorView, HyprLine, HyprWarn, HyprView } from "editors.slint";
 import { ButtonsTab, RemapDialogs, RemapBridge, ButtonsView, InputRowView, CalloutRow, Leader, DockedLink } from "buttons.slint";
 import { DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, HeaderView, BodyView, DpiView, StageChip, PollView, PollOption, BatteryView, PowerView } from "types.slint";
 
@@ -15,6 +16,7 @@ export { Pages, ProfilesPageView, ProfileRow, DiagPageView, DiagRow, ImagePrompt
 export { TuxTray } from "tray.slint";
 import { LightingTab, LightingBridge, ZoneCard, LightingArtView, ArtColors } from "lighting.slint";
 export { LightingBridge, ZoneCard, LightingArtView, ArtColors }
+export { RemapEditor, ComboView, KindOption, KeyCap, StepView, GSlotView, PickOption, EditorView, HyprLine, HyprWarn, HyprView }
 export { RemapBridge, ButtonsView, InputRowView, CalloutRow, Leader, DockedLink }
 export { Theme, DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, HeaderView, BodyView, DpiView, StageChip, PollView, PollOption, BatteryView, PowerView }
 
@@ -333,6 +335,12 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+    if RemapEditor.view.open: BindingEditorDialog {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
     }
     if RemapBridge.view.dialog != "": RemapDialogs {
         x: 0;
