@@ -9,6 +9,7 @@
 // is shown in the device header only, and the Buttons diagram keeps the
 // line-art.
 
+import type { LightingZone } from "../bindings/LightingZone";
 import type { RemapInput } from "../bindings/RemapInput";
 
 export type Side = "left" | "right";
@@ -77,6 +78,17 @@ export interface PhotoCalibration {
   /** The part of the image the diagram shows (the mouse, without margins). */
   view: { x: number; y: number; width: number; height: number };
   spots: Spots;
+  /**
+   * Where each lighting zone glows on the photo, as an SVG path in image px:
+   * `fill` paints a closed shape, `stroke` (with its width) traces a strip.
+   */
+  lights?: Readonly<Partial<Record<LightingZone, PhotoLight>>>;
+}
+
+export interface PhotoLight {
+  d: string;
+  /** Stroke width for a strip; omitted for a filled shape. */
+  stroke?: number;
 }
 
 /**
@@ -100,6 +112,38 @@ export const PHOTO_CALIBRATIONS: Readonly<Record<string, PhotoCalibration>> = {
       forward: { x: 193, y: 256, side: "left" },
       back: { x: 197, y: 320, side: "left" },
     },
+    lights: {
+      // The underglow strip around the back of the mouse (All LEDs).
+      main: { d: "M 196 432 C 196 502 232 532 298 532 C 364 532 400 502 400 432", stroke: 18 },
+      // The logo on the palm rest.
+      logo: { d: "M 266 446 a 32 18 0 1 0 64 0 a 32 18 0 1 0 -64 0 Z" },
+    },
+  },
+  // Razer Mouse Dock Pro: 600×600, the dock plus its wireless puck. Lighting
+  // only (no buttons).
+  "https://dl.razerzone.com/src2/6229/6229-1-en-v2.png": {
+    width: 600,
+    height: 600,
+    view: { x: 30, y: 20, width: 540, height: 560 },
+    spots: {},
+    lights: {
+      // The ring around the dock's base.
+      main: {
+        d: "M 48 300 A 120 120 0 0 1 288 300 L 288 432 A 120 120 0 0 1 48 432 Z",
+        stroke: 16,
+      },
+    },
+  },
+  // Razer Huntsman V2 Tenkeyless: 600×601 with the wrist rest. Lighting only.
+  "https://dl.razerzone.com/src/5638/5638-1-en-v1.png": {
+    width: 600,
+    height: 601,
+    view: { x: 40, y: 80, width: 520, height: 395 },
+    spots: {},
+    lights: {
+      // Every key (per-key backlight; one zone in OpenRazer).
+      main: { d: "M 52 152 H 546 V 336 H 52 Z" },
+    },
   },
   // TuxRazer's own placeholder, served by the mock backend (MOCK_IMAGE_URL).
   "mock://tuxrazer/mouse-placeholder.png": {
@@ -114,8 +158,16 @@ export const PHOTO_CALIBRATIONS: Readonly<Record<string, PhotoCalibration>> = {
       forward: { x: 193, y: 268, side: "left" },
       back: { x: 193, y: 332, side: "left" },
     },
+    lights: {
+      logo: { d: "M 282 425 a 18 18 0 1 0 36 0 a 18 18 0 1 0 -36 0 Z" },
+    },
   },
 };
+
+/** The calibration for `url`, if any. */
+export function photoCalibrationOf(url: string): PhotoCalibration | null {
+  return Object.hasOwn(PHOTO_CALIBRATIONS, url) ? (PHOTO_CALIBRATIONS[url] ?? null) : null;
+}
 
 /**
  * The calibration for `url` if it covers every input that has a spot;
@@ -125,7 +177,7 @@ export function photoCalibrationFor(
   url: string,
   inputs: readonly InputKey[],
 ): PhotoCalibration | null {
-  const cal = Object.hasOwn(PHOTO_CALIBRATIONS, url) ? PHOTO_CALIBRATIONS[url] : undefined;
+  const cal = photoCalibrationOf(url);
   if (!cal) return null;
   const covered = inputs.every((i) => {
     const spot = spotFor(i);

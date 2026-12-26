@@ -461,31 +461,69 @@ pre {
   width: 100%;
   height: 132px;
 }
-/* Product photo (opt-in): no frame; a soft radial fade and shadow blend it
-   into the page background. */
-.device-hero-photo {
+/* Product photo (opt-in): a large, angled "stage" that bleeds off the top
+   right of the page, lit by a diagonal accent beam and faded into the
+   background on its left and bottom so the heading stays readable. */
+.device-header:has(.device-hero-photo) {
+  min-height: 176px;
+}
+.device-header-text {
   position: relative;
-  display: grid;
-  place-items: center;
+  z-index: 1;
+}
+.device-hero-photo {
+  position: absolute;
+  z-index: 0;
+  top: calc(-1 * var(--space-6));
+  right: calc(-1 * var(--space-8));
+  bottom: calc(-1 * var(--space-3));
+  width: min(56%, 600px);
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent, #000 40%), linear-gradient(0deg, transparent, #000 32%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent, #000 40%), linear-gradient(0deg, transparent, #000 32%);
+  mask-composite: intersect;
 }
 .device-hero-photo::before {
   content: "";
   position: absolute;
-  inset: -12% 8%;
-  background: radial-gradient(closest-side, var(--color-accent-softer), transparent);
-  pointer-events: none;
+  inset: 0;
+  background:
+    linear-gradient(
+      118deg,
+      transparent 60.6%,
+      rgb(68 214 44 / 70%) 61.4%,
+      rgb(68 214 44 / 18%) 62.4%,
+      transparent 66%
+    ),
+    linear-gradient(118deg, transparent 48%, rgb(68 214 44 / 9%) 58%, transparent 74%),
+    radial-gradient(55% 75% at 70% 38%, rgb(68 214 44 / 13%), transparent 72%);
 }
 .device-photo {
-  position: relative;
-  display: block;
-  width: auto;
-  height: 172px;
-  max-width: 100%;
-  margin: -20px 0;
-  object-fit: contain;
+  position: absolute;
+  right: 64px;
+  top: -88px;
+  width: 360px;
+  max-width: none;
+  height: auto;
+  transform: rotate(-32deg);
   user-select: none;
-  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 55%));
-  mask-image: radial-gradient(closest-side, #000 82%, transparent);
+  filter: drop-shadow(-18px 26px 26px rgb(0 0 0 / 70%)) contrast(1.05);
+}
+.device-hero-photo[data-kind="keyboard"] .device-photo {
+  top: -40px;
+  right: -20px;
+  width: 440px;
+  transform: rotate(-14deg);
+}
+.device-hero-photo[data-kind="accessory"] .device-photo {
+  top: -150px;
+  right: 10px;
+  width: 440px;
+  transform: rotate(-18deg);
 }
 
 /* First-time prompt for product images: small and inline, under the header. */
@@ -2125,5 +2163,22 @@ input[type="color"]::-webkit-color-swatch {
   }
   .skeleton {
     animation: none;
+  }
+}
+
+/* Lighting tab product photo (opt-in): zones tinted over the photo. */
+.lighting-photo {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  height: 340px;
+  object-fit: contain;
+  isolation: isolate;
+  user-select: none;
+  filter: drop-shadow(0 14px 22px rgb(0 0 0 / 55%));
+}
+@media (max-width: 1100px) {
+  .lighting-photo {
+    height: 220px;
   }
 }
