@@ -5,6 +5,7 @@
 pub mod ipc;
 pub mod profiles;
 pub mod provider;
+pub mod remap;
 pub mod types;
 pub mod validate;
 

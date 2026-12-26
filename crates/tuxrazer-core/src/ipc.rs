@@ -13,6 +13,13 @@
 //! | `delete_profile`    | `{ id: string }`                             | `null`                   |
 //! | `apply_profile`     | `{ profileId: string, deviceId: string }`    | `ApplyReport`            |
 //! | `profile_from_device` | `{ deviceId: string, name: string }`       | `Profile` (not saved)    |
+//! | `remap_status`      | –                                            | `RemapStatus`            |
+//! | `device_remap_state`| `{ deviceId: string }`                       | `DeviceRemapState`       |
+//! | `list_remap_profiles` | `{ deviceId: string \| null }`            | `RemapProfile[]`         |
+//! | `save_remap_profile`| `{ profile: RemapProfile }`                  | `RemapProfile`           |
+//! | `delete_remap_profile` | `{ id: string }`                          | `null`                   |
+//! | `apply_remap_profile` | `{ id: string }`                           | `DeviceRemapState`       |
+//! | `stop_remap`        | `{ deviceId: string }`                       | `DeviceRemapState`       |
 //!
 //! Every command rejects with a serialized `TuxError`.
 //! Events: `DEVICE_EVENT` carries `DeviceEvent`.
