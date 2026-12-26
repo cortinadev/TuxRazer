@@ -4,8 +4,14 @@ import { Theme } from "tokens.slint";
 import { Icon, Button, NavItem, TabButton, Notice } from "widgets.slint";
 import { Sidebar } from "sidebar.slint";
 import { DeviceHeader, DpiCard, PollRateCard, BatteryCard, PowerCard, ComingSoon, LoadingCards } from "device.slint";
+import { Pages, ProfilesPageView, ProfileRow, DiagPageView, DiagRow, ImagePromptView } from "pages.slint";
+import { ProfilesPage } from "profiles.slint";
+import { DiagnosticsPage } from "diagnostics.slint";
+import { ImagePrompt } from "image_prompt.slint";
 import { DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, HeaderView, BodyView, DpiView, StageChip, PollView, PollOption, BatteryView, PowerView } from "types.slint";
 
+export { Pages, ProfilesPageView, ProfileRow, DiagPageView, DiagRow, ImagePromptView }
+export { TuxTray } from "tray.slint";
 export { Theme, DeviceRow, ChildLink, TabItem, DaemonView, BannerView, PageView, HeaderView, BodyView, DpiView, StageChip, PollView, PollOption, BatteryView, PowerView }
 
 component TopBar inherits Rectangle {
@@ -64,7 +70,7 @@ component TopBar inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "TuxRazer";
-    icon: @image-url("logo.svg");
+    icon: @image-url("../../../src-tauri/icons/128x128.png");
     preferred-width: 1280px;
     preferred-height: 820px;
     min-width: 900px;
@@ -179,8 +185,8 @@ export component AppWindow inherits Window {
                             Button { text: "Open diagnostics"; clicked => { root.navigate(2); } }
                         }
                         if page.kind == "select": Text { text: "Select a device."; color: Theme.text-muted; }
-                        if page.kind == "profiles": ComingSoon { what: "Profiles"; }
-                        if page.kind == "diagnostics": ComingSoon { what: "Diagnostics"; }
+                        if page.kind == "profiles": ProfilesPage { }
+                        if page.kind == "diagnostics": DiagnosticsPage { }
 
                         if page.kind == "device": DeviceHeader {
                             header: root.header;
@@ -188,6 +194,7 @@ export component AppWindow inherits Window {
                             photo: root.photo;
                             select(id) => { root.select-device(id); }
                         }
+                        if page.kind == "device" && Pages.image-prompt.shown: ImagePrompt { }
                         if page.kind == "device": Rectangle {
                             body-layout := VerticalLayout {
                                 spacing: Theme.space-5;

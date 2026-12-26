@@ -23,6 +23,11 @@ slint = { version = "1.19", default-features = false, features = [
   "backend-winit",
   "renderer-femtovg",
   "renderer-software",
+  # Tray (ksni, StatusNotifierItem); created only when a host is running.
+  "system-tray",
+  # Window focus for single-instance activation (pinned with the testing
+  # backend below).
+  "unstable-winit-030",
 ] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
@@ -30,6 +35,9 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 tuxrazer-app.workspace = true
 tuxrazer-core.workspace = true
+tuxrazer-diag.workspace = true
+# Single instance (well-known name) and the tray-host check.
+zbus = { workspace = true, features = ["proxy", "service"] }
 
 [build-dependencies]
 slint-build = "1.19"

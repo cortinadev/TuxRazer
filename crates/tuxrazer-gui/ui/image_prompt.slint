@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// First-run question about product images (ImagePrompt in ProductImage.tsx).
+import { Theme } from "tokens.slint";
+import { Button } from "widgets.slint";
+import { Pages } from "pages.slint";
+
+export component ImagePrompt inherits Rectangle {
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: Theme.accent-line;
+    accessible-role: groupbox;
+    accessible-label: "Product images";
+    accessible-description: Pages.image-prompt.text;
+    HorizontalLayout {
+        padding: Theme.space-4;
+        padding-left: Theme.space-5;
+        spacing: Theme.space-4;
+        Text {
+            horizontal-stretch: 1;
+            text: Pages.image-prompt.text;
+            wrap: word-wrap;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+        HorizontalLayout {
+            spacing: Theme.space-2;
+            alignment: end;
+            Button {
+                text: "Show";
+                variant: "primary";
+                small: true;
+                enabled: !Pages.image-prompt.busy;
+                y: (parent.height - self.height) / 2;
+                clicked => { Pages.image-prompt-choose(true); }
+            }
+            Button {
+                text: "Not now";
+                variant: "ghost";
+                small: true;
+                enabled: !Pages.image-prompt.busy;
+                y: (parent.height - self.height) / 2;
+                clicked => { Pages.image-prompt-choose(false); }
+            }
+        }
+    }
+}

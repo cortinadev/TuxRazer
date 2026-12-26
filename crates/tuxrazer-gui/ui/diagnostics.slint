@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Diagnostics view (ui/src/views/DiagnosticsView.tsx). Fixes are shown and
+// copied, never run.
+import { Theme } from "tokens.slint";
+import { Button, Muted, Skeleton, Switch } from "widgets.slint";
+import { Pages, DiagRow } from "pages.slint";
+
+component StatusGlyph inherits Rectangle {
+    in property <string> status;
+    in property <color> tint;
+    width: 14px;
+    height: 14px;
+    accessible-role: none;
+    if status == "pass": Path {
+        viewbox-width: 16; viewbox-height: 16;
+        commands: "M3 8.5 L6.5 12 L13 4.5";
+        stroke: root.tint; stroke-width: 2px;
+    }
+    if status == "fail": Path {
+        viewbox-width: 16; viewbox-height: 16;
+        commands: "M4 4 L12 12 M12 4 L4 12";
+        stroke: root.tint; stroke-width: 2px;
+    }
+    if status == "warn": Path {
+        viewbox-width: 16; viewbox-height: 16;
+        commands: "M8 2.5 L8 10 M8 12.5 L8 14";
+        stroke: root.tint; stroke-width: 2px;
+    }
+    if status == "skipped": Path {
+        viewbox-width: 16; viewbox-height: 16;
+        commands: "M3.5 8 L12.5 8";
+        stroke: root.tint; stroke-width: 2px;
+    }
+}
+
+component StatusPill inherits Rectangle {
+    in property <string> status;
+    in property <string> label;
+    property <color> tone: status == "pass" ? Theme.ok : status == "warn" ? Theme.warn : status == "fail" ? Theme.fail : Theme.text-muted;
+    height: 24px;
+    width: pill-row.preferred-width + 18px;
+    border-radius: Theme.radius-pill;
+    background: tone.with-alpha(0.1);
+    border-width: 1px;
+    border-color: tone.with-alpha(0.45);
+    accessible-role: AccessibleRole.text;
+    accessible-label: label;
+    pill-row := HorizontalLayout {
+        alignment: center;
+        spacing: Theme.space-1;
+        StatusGlyph { status: root.status; tint: root.tone; y: (parent.height - self.height) / 2; }
+        Text { text: root.label; font-size: Theme.text-xs; font-weight: 700; color: root.tone; vertical-alignment: center; }
+    }
+}
+
+component Fact inherits VerticalLayout {
+    in property <string> term;
+    in property <string> value;
+    spacing: Theme.space-1;
+    accessible-role: AccessibleRole.text;
+    accessible-label: term + ": " + value;
+    Text { text: root.term; font-size: Theme.text-xs; font-weight: 600; color: Theme.text-muted; }
+    Text { text: root.value; font-size: Theme.text-md; color: Theme.text; }
+}
+
+component CheckItem inherits Rectangle {
+    in property <DiagRow> entry;
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: entry.status == "fail" ? Theme.fail-line : entry.status == "warn" ? Theme.warn-line : Theme.border;
+    accessible-role: groupbox;
+    accessible-label: entry.title;
+    accessible-description: entry.status-label;
+
+    VerticalLayout {
+        padding: Theme.space-5;
+        spacing: Theme.space-3;
+        HorizontalLayout {
+            spacing: Theme.space-3;
+            alignment: start;
+            StatusPill { status: entry.status; label: entry.status-label; y: (parent.height - self.height) / 2; }
+            Text { text: entry.title; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; vertical-alignment: center; wrap: word-wrap; }
+        }
+        if entry.detail != "": Text { text: entry.detail; wrap: word-wrap; color: Theme.text; }
+        if entry.has-fix: Rectangle {
+            background: Theme.bg;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: entry.requires-root ? Theme.warn-line : Theme.border;
+            accessible-role: groupbox;
+            accessible-label: "How to fix: " + entry.fix-summary;
+            VerticalLayout {
+                padding: Theme.space-4;
+                spacing: Theme.space-3;
+                Text { text: "How to fix: " + entry.fix-summary; wrap: word-wrap; color: Theme.text; }
+                if entry.requires-root: Text {
+                    text: "⚠ Requires root. Run this yourself in a terminal after reading it.";
+                    wrap: word-wrap;
+                    font-size: Theme.text-sm;
+                    color: Theme.warn;
+                }
+                if entry.script != "": HorizontalLayout {
+                    spacing: Theme.space-3;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: Theme.sidebar;
+                        border-radius: Theme.radius-sm;
+                        HorizontalLayout {
+                            padding: Theme.space-3;
+                            // Read-only and selectable, so the commands can
+                            // also be copied by hand.
+                            cmd := TextInput {
+                                text: entry.script;
+                                read-only: true;
+                                single-line: false;
+                                wrap: word-wrap;
+                                font-family: "monospace";
+                                font-size: Theme.text-sm;
+                                color: Theme.text;
+                                accessible-role: text-input;
+                                accessible-label: "Commands for " + entry.title;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        Button {
+                            text: entry.copied ? "Copied" : "Copy";
+                            small: true;
+                            accessible-label: entry.copied ? "Copied" : "Copy commands for " + entry.title;
+                            clicked => {
+                                cmd.select-all();
+                                cmd.copy();
+                                cmd.clear-selection();
+                                Pages.diag-copied(entry.id);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component DiagnosticsPage inherits VerticalLayout {
+    spacing: Theme.space-5;
+    alignment: start;
+
+    HorizontalLayout {
+        spacing: Theme.space-4;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.space-2;
+            Text { text: "Diagnostics"; font-size: Theme.text-2xl; font-weight: 700; color: Theme.text; }
+            Muted { text: "Checks your OpenRazer setup. Suggested fixes are shown for you to run; TuxRazer never executes them."; }
+        }
+        VerticalLayout {
+            alignment: start;
+            Button {
+                text: Pages.diag.running ? "Running…" : "Run again";
+                variant: "primary";
+                enabled: !Pages.diag.running;
+                clicked => { Pages.diag-run(); }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.space-8;
+        alignment: start;
+        Fact { term: "Backend"; value: Pages.diag.backend; }
+        if Pages.diag.has-report: Fact { term: "Distribution"; value: Pages.diag.distro; }
+        if Pages.diag.has-report: Fact { term: "Generated"; value: Pages.diag.generated; }
+    }
+
+    // Product images setting (ImagePrefsSetting).
+    Rectangle {
+        background: Theme.surface;
+        border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border;
+        accessible-role: groupbox;
+        accessible-label: "Product images";
+        VerticalLayout {
+            padding: Theme.space-5;
+            spacing: Theme.space-3;
+            Text { text: "Product images"; font-size: Theme.text-lg; font-weight: 700; color: Theme.text; }
+            Switch {
+                text: "Show product images from Razer's servers";
+                checked: Pages.diag.images-enabled;
+                opacity: Pages.diag.images-known ? 1 : 0.5;
+                toggled(on) => { if Pages.diag.images-known { Pages.images-set(on); } }
+            }
+            Muted {
+                text: "Off by default. When on, TuxRazer downloads each device's official image once, from the address the OpenRazer daemon reports (dl.razerzone.com or assets.razerzone.com), and keeps it on this computer. The download reveals your IP address to Razer. Nothing else is sent.";
+                font-size: Theme.text-sm;
+            }
+            if Pages.diag.images-error: Text {
+                text: "The setting could not be saved.";
+                color: Theme.fail;
+                font-size: Theme.text-sm;
+                accessible-role: AccessibleRole.text;
+                accessible-live-region: assertive;
+            }
+        }
+    }
+
+    if Pages.diag.error != "": Text { text: Pages.diag.error; color: Theme.fail; wrap: word-wrap; }
+    if !Pages.diag.has-report && Pages.diag.error == "": Skeleton {
+        lines: 4;
+        accessible-role: progress-indicator;
+        accessible-label: "Running diagnostics";
+    }
+    if Pages.diag.has-report: Text {
+        text: Pages.diag.summary;
+        color: Theme.text-muted;
+        accessible-role: AccessibleRole.text;
+        accessible-live-region: polite;
+    }
+    for r in Pages.diag-rows: CheckItem { entry: r; }
+}
