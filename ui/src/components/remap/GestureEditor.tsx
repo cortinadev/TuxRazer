@@ -56,14 +56,16 @@ export function GestureEditor({
             label="Threshold"
             value={gesture.threshold}
             min={LIMITS.thresholdMin}
-            max={LIMITS.thresholdMax}
+            max={LIMITS.thresholdSliderMax}
+            inputMax={LIMITS.thresholdMax}
             step={5}
             unit="counts"
             onChange={(threshold) => onChange({ ...gesture, threshold })}
           />
           <p className="muted small">
             Distance in mouse counts before a swipe fires (default 50). Lower is more sensitive;
-            raise it if gestures fire by accident.
+            raise it if gestures fire by accident. Type a value up to {LIMITS.thresholdMax} for
+            high-DPI mice.
           </p>
         </div>
       </div>

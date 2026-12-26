@@ -365,15 +365,21 @@ function seedRemapInputs(): Record<string, RemapInput[]> {
     })),
     [MOCK_IDS.mouse]: clone(MOUSE_INPUTS),
     [MOCK_IDS.dockedMouse]: clone(MOUSE_INPUTS),
-    // The dock has no buttons.
-    [MOCK_IDS.dock]: [],
+    // The dock's evdev nodes carry the docked mouse's buttons. While a mouse
+    // is docked they belong to the mouse (see `remapInputsOf`).
+    [MOCK_IDS.dock]: clone(MOUSE_INPUTS),
   };
 }
 
+/**
+ * input-remapper groups. The dock and the mouse docked on it share one group
+ * (one set of evdev nodes), so they share one injection.
+ */
 const REMAP_GROUPS: Record<string, string> = {
   [MOCK_IDS.keyboard]: "Razer Huntsman V2 Tenkeyless",
   [MOCK_IDS.mouse]: "Razer Cobra HyperSpeed",
-  [MOCK_IDS.dockedMouse]: "Razer Cobra HyperSpeed",
+  [MOCK_IDS.dock]: "Razer Razer Mouse Dock Pro",
+  [MOCK_IDS.dockedMouse]: "Razer Razer Mouse Dock Pro",
 };
 
 function seedRemapProfiles(now: string): RemapProfile[] {
@@ -555,8 +561,20 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const remapProfiles = new Map(
     seedRemapProfiles(now().toISOString()).map((p) => [p.id, p] as const),
   );
-  /** Per device: applied profile id and input-remapper's injection state. */
+  /**
+   * Per input-remapper group (or device id when it has none): applied profile
+   * id and injection state. A dock and its docked mouse share one entry.
+   */
   const injections = new Map<string, { profileId: string | null; state: string }>();
+  const injectionKey = (deviceId: string) => REMAP_GROUPS[deviceId] ?? deviceId;
+  /** Connected devices docked on `deviceId`. */
+  const dockedChildren = (deviceId: string) =>
+    devices.filter(
+      (d) => d.parentId === deviceId && d.id !== deviceId && !flags.disconnected.includes(d.id),
+    );
+  /** Same rule as the backend: a dock with a docked mouse exposes no inputs. */
+  const remapInputsOf = (deviceId: string): RemapInput[] =>
+    dockedChildren(deviceId).length > 0 ? [] : (remapInputs[deviceId] ?? []);
   let profileSeq = 0;
 
   const emit = (event: DeviceEvent) => {
@@ -653,19 +671,25 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const remapDeviceState = (deviceId: string): DeviceRemapState => {
     connectedDevice(deviceId);
     const running = remapRunning();
-    const inj = injections.get(deviceId);
+    const inj = injections.get(injectionKey(deviceId));
+    // The group may be running another device's profile (the dock's, applied
+    // while the mouse was lifted): report the state, not a foreign profile.
+    const own =
+      inj?.profileId && remapProfiles.get(inj.profileId)?.deviceId === deviceId
+        ? inj.profileId
+        : null;
     return {
       deviceId,
       group: running ? (REMAP_GROUPS[deviceId] ?? null) : null,
-      inputs: remapInputs[deviceId] ?? [],
-      activeProfileId: running ? (inj?.profileId ?? null) : null,
+      inputs: remapInputsOf(deviceId),
+      activeProfileId: running ? own : null,
       injectionState: running ? (inj?.state ?? "STOPPED") : null,
     };
   };
   const checkRemapProfile = (profile: RemapProfile) => {
     if (!devices.some((d) => d.id === profile.deviceId))
       throw new TuxApiError("notFound", `No device with id ${profile.deviceId}.`);
-    const issues = profileIssues(profile, remapInputs[profile.deviceId] ?? [], null);
+    const issues = profileIssues(profile, remapInputsOf(profile.deviceId), null);
     const [first] = issues;
     if (first) throw new TuxApiError("invalid", first.message);
   };
@@ -867,8 +891,8 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (!remapProfiles.delete(id))
           throw new TuxApiError("notFound", "Remap profile not found.");
         // Deleting the applied profile stops it.
-        for (const [deviceId, inj] of injections)
-          if (inj.profileId === id) injections.set(deviceId, { profileId: null, state: "STOPPED" });
+        for (const [key, inj] of injections)
+          if (inj.profileId === id) injections.set(key, { profileId: null, state: "STOPPED" });
       }),
     applyRemapProfile: (id) =>
       run(() => {
@@ -876,6 +900,13 @@ export function createMockApi(options: MockOptions = {}): MockApi {
         if (!profile) throw new TuxApiError("notFound", "Remap profile not found.");
         connectedDevice(profile.deviceId);
         requireRemapper();
+        const [child] = dockedChildren(profile.deviceId);
+        if (child)
+          throw new TuxApiError(
+            "unsupported",
+            "This dock's buttons belong to the docked mouse.",
+            `Remap them on ${child.name}.`,
+          );
         checkRemapProfile(profile);
         if (
           !remapStatus().gesturesSupported &&
@@ -886,14 +917,14 @@ export function createMockApi(options: MockOptions = {}): MockApi {
             "This input-remapper build cannot run gestures.",
             "Remove the gesture bindings or install a build with gesture support.",
           );
-        injections.set(profile.deviceId, { profileId: id, state: "RUNNING" });
+        injections.set(injectionKey(profile.deviceId), { profileId: id, state: "RUNNING" });
         return remapDeviceState(profile.deviceId);
       }),
     stopRemap: (deviceId) =>
       run(() => {
         connectedDevice(deviceId);
         requireRemapper();
-        injections.set(deviceId, { profileId: null, state: "STOPPED" });
+        injections.set(injectionKey(deviceId), { profileId: null, state: "STOPPED" });
         return remapDeviceState(deviceId);
       }),
     onDeviceEvent(handler) {

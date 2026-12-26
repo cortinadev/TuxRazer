@@ -13,7 +13,7 @@ tree's `tests/lib`), in a venv with system site-packages:
 
 or: <venv>/bin/python <TuxRazer>/packaging/qa/test_gesture_edges.py --ir-tree <tree>
 
-Known limitations are marked `expectedFailure` with a QA note.
+Known limitations would be marked `expectedFailure` with a QA note (none left).
 """
 
 import asyncio
@@ -207,12 +207,11 @@ class TestGestureEdges(MacroTestBase):
         )
         self.assertFalse(macro.running)
 
-    @unittest.expectedFailure
     async def test_quick_second_press_during_click_is_tracked(self):
-        # QA note (low): the click runs after the release and takes
-        # 2 * macro_key_sleep_ms. A second press during that window finds the
-        # macro still running, so MacroHandler doesn't restart it, and the
-        # second hold is neither tracked (no swipe) nor clicked.
+        # QA round 2, bug 8 (fixed in pkgrel 1.2): the click runs after the
+        # release and takes 2 * macro_key_sleep_ms. A second press during that
+        # window finds the macro still running, so MacroHandler doesn't restart
+        # it; the gesture task now tracks that press as a new hold itself.
         macro = self.parse(GESTURE.format(t=50))
         await self.press(macro)
         await self.release(macro, wait=0.002)

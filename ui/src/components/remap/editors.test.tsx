@@ -163,6 +163,15 @@ describe("macro editor", () => {
     expect(spy).toHaveBeenLastCalledWith([{ kind: "text", text: "hi" }]);
   });
 
+  it("warns before saving a macro that expands past the backend's limit", () => {
+    const { unmount } = render(<Macro initial={[{ kind: "text", text: "a".repeat(700) }]} />);
+    expect(screen.getByRole("status")).toHaveTextContent("About 700 of 900");
+    expect(screen.queryByRole("alert")).toBeNull();
+    unmount();
+    render(<Macro initial={[{ kind: "text", text: "á".repeat(500) }]} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/about 1000 .* limit is 900/);
+  });
+
   it("validates waits and text against the backend limits", async () => {
     const user = userEvent.setup();
     render(<Macro initial={[{ kind: "waitMs", ms: 100 }]} />);
@@ -316,6 +325,24 @@ describe("gesture availability", () => {
     });
   });
 
+  it("takes thresholds past the slider in the numeric field, up to the backend's 1000", async () => {
+    const user = userEvent.setup();
+    const { onSave } = renderEditor({});
+    await user.click(gestureRadio());
+    expect(screen.getByRole("slider", { name: "Threshold" })).toHaveAttribute("max", "300");
+    const field = screen.getByRole("textbox", { name: "Threshold value in counts" });
+    await user.clear(field);
+    await user.type(field, "1500{Enter}");
+    expect(field).toHaveValue("1000");
+    await user.clear(field);
+    await user.type(field, "800{Enter}");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    expect(onSave).toHaveBeenCalledWith({
+      kind: "gesture",
+      gesture: { ...defaultGesture(), threshold: 800 },
+    });
+  });
+
   it("is disabled with an explanation when input-remapper has no gesture support", () => {
     renderEditor({ status: { ...ready, gesturesSupported: false } });
     expect(gestureRadio()).toBeDisabled();
@@ -401,6 +428,20 @@ describe("Hyprland helper", () => {
     render(<HyprlandHelper bindings={bindings} inputs={inputs} />);
     await user.click(screen.getByRole("button", { name: "Copy all" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/Could not access the clipboard/);
+  });
+
+  it("warns instead of suggesting a bind for Right Alt combos", () => {
+    render(
+      <HyprlandHelper
+        bindings={[
+          { input: "BTN_SIDE", action: { kind: "keys", combo: ["KEY_RIGHTALT", "KEY_F1"] } },
+        ]}
+        inputs={inputs}
+      />,
+    );
+    expect(screen.queryByRole("textbox")).toBeNull();
+    const list = screen.getByRole("list", { name: "Combos without a suggestion" });
+    expect(list).toHaveTextContent(/Side button \(back\):.*AltGr/);
   });
 
   it("renders nothing without combos", () => {

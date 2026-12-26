@@ -11,8 +11,8 @@ of input-remapper 2.2.1 that adds one macro task, `gesture()`.
   `inputremapper/injection/macros/tasks/gesture.py`, registers it in the macro parser,
   documents it in `readme/macros.md`, and adds `tests/unit/test_macros/test_gesture.py`.
 - `PKGBUILD`: the AUR `input-remapper` 2.2.1-1 PKGBUILD plus the patch in `prepare()`.
-  It keeps the same package name and conflicts. `pkgrel=1.1` sorts above the AUR's
-  2.2.1-1 and below any newer AUR release.
+  It keeps the same package name and conflicts. `pkgrel=1.2` sorts above the AUR's
+  2.2.1-1 and TuxRazer's earlier 1.1, and below any newer AUR release.
 
 The gesture semantics follow MacRazer (https://github.com/SorcRR/MacRazer,
 GPL-2.0-or-later, `GestureRecognizer.swift` and `ButtonRemapper.swift`). The behaviour
@@ -37,15 +37,23 @@ gesture(threshold=50, up=<macro>, down=<macro>, left=<macro>, right=<macro>, cli
 Behaviour, per hold of the trigger:
 
 1. The macro stays active while the button is held.
-2. It sums the net `REL_X`/`REL_Y` of the device (every evdev node of the
-   input-remapper device group). Going right and back left adds up to zero.
+2. It sums the net `REL_X`/`REL_Y` read from the device group's *grabbed* nodes.
+   input-remapper only grabs the nodes that hold an input of some mapping
+   (`Injector._grab_devices`), so movement on a node with no mapped input is not seen.
+   On the Cobra HyperSpeed, `BTN_SIDE`/`BTN_EXTRA` and `REL_X`/`REL_Y` are on the same
+   node, so mapping a side button is enough. Going right and back left adds up to zero.
 3. When `max(|dx|, |dy|) >= threshold`, the macro of the dominant axis runs, once.
    An exact tie goes horizontal, and up is negative Y. Nothing else fires in that hold.
 4. On release, if no direction fired, `click` runs.
-5. Pressing any other key or button (any `EV_KEY` press on the device group) during the
-   hold cancels it: nothing fires, no click.
+5. Pressing any other key or button (any `EV_KEY` press on a grabbed node of the group)
+   during the hold cancels it: nothing fires, no click.
 6. Movement events are only observed, never consumed, so the cursor keeps moving.
    Wheel axes are ignored.
+7. A press that arrives while the previous hold's output is still running (the click
+   takes 2 × `macro_key_sleep_ms`, ~20 ms) is tracked as a new hold once that output
+   ends. input-remapper doesn't restart a running macro, so the task loops instead.
+   Several presses inside that window count as one. (Fixed in pkgrel 1.2; 1.1 lost
+   such a press.)
 
 ## Mapping in the preset
 
@@ -102,7 +110,7 @@ Every other runtime dependency was already installed on the owner's machine
 
 ```sh
 sudo pacman -S --needed python-dasbus python-pydbus
-sudo pacman -U input-remapper-2.2.1-1.1-any.pkg.tar.zst
+sudo pacman -U input-remapper-2.2.1-1.2-any.pkg.tar.zst
 sudo systemctl enable --now input-remapper
 ```
 
@@ -111,23 +119,24 @@ sudo systemctl enable --now input-remapper
 The packaged `/usr/share/dbus-1/system.d/inputremapper.Control.conf` lets **any local
 user** call every method of the root daemon. That includes `set_config_dir`, which
 makes the daemon load presets (and so type keystrokes) from any directory. On a
-single-user PC the risk is low. To restrict it to the `wheel` group, create
-`/etc/dbus-1/system.d/zz-input-remapper-local.conf` yourself (TuxRazer never writes
-it):
+single-user PC the risk is low. To restrict it to root and your user, create
+`/etc/dbus-1/system.d/zz-tuxrazer-input-remapper.conf` yourself (TuxRazer never writes
+it). This is the same drop-in TuxRazer's Diagnostics page suggests
+(`tuxrazer_diag::HARDENING_POLICY_TEMPLATE`), on one line, with `YOUR_USER` replaced by
+your user name (`id -un`):
 
 ```xml
-<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
- "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<busconfig>
-  <policy context="default">
-    <deny send_destination="inputremapper.Control"/>
-  </policy>
-  <policy group="wheel">
-    <allow send_destination="inputremapper.Control"/>
-  </policy>
-</busconfig>
+<busconfig><policy context="default"><deny send_destination="inputremapper.Control"/></policy><policy user="root"><allow send_destination="inputremapper.Control"/></policy><policy user="YOUR_USER"><allow send_destination="inputremapper.Control"/></policy></busconfig>
 ```
 
-Then reload with `sudo systemctl reload dbus`. To check it, run
+For example:
+
+```sh
+printf '%s\n' '<busconfig><policy context="default"><deny send_destination="inputremapper.Control"/></policy><policy user="root"><allow send_destination="inputremapper.Control"/></policy><policy user="YOUR_USER"><allow send_destination="inputremapper.Control"/></policy></busconfig>' \
+  | sed "s/YOUR_USER/$(id -un)/" | sudo tee /etc/dbus-1/system.d/zz-tuxrazer-input-remapper.conf
+sudo systemctl reload dbus
+```
+
+To check it, run
 `busctl call inputremapper.Control /inputremapper/Control inputremapper.Control hello s x`
-as a user outside `wheel`; that call should now be denied.
+as another local user; that call should now be denied.

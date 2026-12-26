@@ -11,6 +11,8 @@ import {
   hyprlandSuggestions,
   injectionLabel,
   macroError,
+  macroLengthWarning,
+  macroTaskEstimate,
   newRemapProfile,
   profileIssues,
   setBinding,
@@ -41,6 +43,33 @@ describe("validation limits", () => {
     expect(actionError({ kind: "keys", combo: ["KEY_A", "KEY_A"] })).toMatch(/twice/);
   });
 
+  it("estimates compiled macro tasks like the backend's 900 limit", () => {
+    expect(macroTaskEstimate([{ kind: "text", text: "hola mundo 1" }])).toBe(12);
+    expect(macroTaskEstimate([{ kind: "text", text: "Añ" }])).toBe(3);
+    // Dead key + letter; Shift adds a modify().
+    expect(macroTaskEstimate([{ kind: "text", text: "á" }])).toBe(2);
+    expect(macroTaskEstimate([{ kind: "text", text: "Á" }])).toBe(3);
+    expect(macroTaskEstimate([{ kind: "text", text: "ü" }])).toBe(3);
+    expect(macroTaskEstimate([{ kind: "text", text: "´" }])).toBe(2);
+    expect(
+      macroTaskEstimate([
+        { kind: "keys", combo: ["KEY_LEFTCTRL", "KEY_LEFTSHIFT", "KEY_T"] },
+        { kind: "waitMs", ms: 10 },
+      ]),
+    ).toBe(4);
+    // QA round 2, bug 1: 500 × á is 1000 tasks, which input-remapper can't parse.
+    expect(macroLengthWarning([{ kind: "text", text: "á".repeat(500) }])).toMatch(
+      /about 1000 .* limit is 900/,
+    );
+    expect(macroLengthWarning([{ kind: "text", text: "a".repeat(500) }])).toBeNull();
+    const longest = Array.from({ length: 2 }, () => ({
+      kind: "text" as const,
+      text: "a".repeat(450),
+    }));
+    expect(macroLengthWarning(longest)).toBeNull();
+    expect(macroLengthWarning([...longest, { kind: "waitMs", ms: 1 }])).not.toBeNull();
+  });
+
   it("limits macros to 200 steps, waits to 10 s and text to 500 chars", () => {
     expect(macroError([])).toMatch(/at least one/);
     const wait = { kind: "waitMs" as const, ms: 10 };
@@ -59,8 +88,9 @@ describe("validation limits", () => {
     const g = defaultGesture();
     expect(g.threshold).toBe(50);
     expect(actionError({ kind: "gesture", gesture: g })).toBeNull();
-    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 9 } })).toMatch(/10–300/);
-    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 301 } })).toMatch(/10–300/);
+    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 9 } })).toMatch(/10–1000/);
+    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 1000 } })).toBeNull();
+    expect(actionError({ kind: "gesture", gesture: { ...g, threshold: 1001 } })).toMatch(/10–1000/);
     expect(
       actionError({ kind: "gesture", gesture: { ...g, up: { kind: "keys", combo: [] } } }),
     ).toMatch(/Swipe up/);

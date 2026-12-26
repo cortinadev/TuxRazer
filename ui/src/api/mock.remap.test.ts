@@ -62,8 +62,57 @@ describe("mock remapping", () => {
     const stopped = await api.stopRemap(MOCK_IDS.mouse);
     expect(stopped).toMatchObject({ activeProfileId: null, injectionState: "STOPPED" });
     await api.applyRemapProfile(saved.id);
+    // Deleting the applied profile really stops remapping, as the dialog says.
     await api.deleteRemapProfile(saved.id);
-    expect((await api.deviceRemapState(MOCK_IDS.mouse)).activeProfileId).toBeNull();
+    expect(await api.deviceRemapState(MOCK_IDS.mouse)).toMatchObject({
+      activeProfileId: null,
+      injectionState: "STOPPED",
+    });
+  });
+
+  it("treats the dock and the docked mouse as one input-remapper group", async () => {
+    const api = createMockApi();
+    const dock = await api.deviceRemapState(MOCK_IDS.dock);
+    const mouse = await api.deviceRemapState(MOCK_IDS.dockedMouse);
+    expect(dock.group).toBe(mouse.group);
+    // While the mouse is docked the dock exposes no inputs and refuses profiles.
+    expect(dock.inputs).toEqual([]);
+    const onMouse = await api.saveRemapProfile(
+      newRemapProfile(MOCK_IDS.dockedMouse, "Docked", [
+        { input: "BTN_SIDE", action: { kind: "keys", combo: ["KEY_LEFTCTRL", "KEY_C"] } },
+      ]),
+    );
+    await api.applyRemapProfile(onMouse.id);
+    // The dock sees the group running, but not the mouse's profile as its own.
+    expect(await api.deviceRemapState(MOCK_IDS.dock)).toMatchObject({
+      activeProfileId: null,
+      injectionState: "RUNNING",
+    });
+
+    // Lifted: the dock's nodes are free, so it can have its own profile,
+    // which replaces the group's injection for both.
+    api.controls.liftFromDock(true);
+    expect((await api.deviceRemapState(MOCK_IDS.dock)).inputs).toHaveLength(5);
+    const onDock = await api.saveRemapProfile(
+      newRemapProfile(MOCK_IDS.dock, "Dock", [
+        { input: "BTN_EXTRA", action: { kind: "keys", combo: ["KEY_LEFTCTRL", "KEY_V"] } },
+      ]),
+    );
+    expect(await api.applyRemapProfile(onDock.id)).toMatchObject({
+      activeProfileId: onDock.id,
+      injectionState: "RUNNING",
+    });
+
+    // Docked again: applying on the dock is refused and the mouse doesn't
+    // claim the dock's profile.
+    api.controls.liftFromDock(false);
+    await rejectsWith(api.applyRemapProfile(onDock.id), "unsupported");
+    expect(await api.deviceRemapState(MOCK_IDS.dockedMouse)).toMatchObject({
+      activeProfileId: null,
+      injectionState: "RUNNING",
+    });
+    await api.stopRemap(MOCK_IDS.dockedMouse);
+    expect((await api.deviceRemapState(MOCK_IDS.dock)).injectionState).toBe("STOPPED");
   });
 
   it("rejects gestures without support and invalid profiles", async () => {

@@ -1,4 +1,4 @@
-From cd2e3710bd9c530320bd73c4d21a9c1869f9baca Mon Sep 17 00:00:00 2001
+From 88ebe9aa52930ca7c12f021daaadf40c14b1f8b1 Mon Sep 17 00:00:00 2001
 From: cortinadev <92862094+cortinadev@users.noreply.github.com>
 Date: Sat, 26 Dec 2026 03:11:52 +0100
 Subject: [PATCH] Add a gesture() macro task for MX-Master-style swipe gestures
@@ -21,10 +21,10 @@ from its description; no code was copied.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  inputremapper/injection/macros/parse.py       |   2 +
- .../injection/macros/tasks/gesture.py         | 194 +++++++++
+ .../injection/macros/tasks/gesture.py         | 217 +++++++++
  readme/macros.md                              |  35 ++
- tests/unit/test_macros/test_gesture.py        | 377 ++++++++++++++++++
- 4 files changed, 608 insertions(+)
+ tests/unit/test_macros/test_gesture.py        | 436 ++++++++++++++++++
+ 4 files changed, 690 insertions(+)
  create mode 100644 inputremapper/injection/macros/tasks/gesture.py
  create mode 100644 tests/unit/test_macros/test_gesture.py
 
@@ -50,10 +50,10 @@ index 60ae91d..07fc09c 100644
          "m": ModifyTask,
 diff --git a/inputremapper/injection/macros/tasks/gesture.py b/inputremapper/injection/macros/tasks/gesture.py
 new file mode 100644
-index 0000000..174bcfa
+index 0000000..fa04e76
 --- /dev/null
 +++ b/inputremapper/injection/macros/tasks/gesture.py
-@@ -0,0 +1,194 @@
+@@ -0,0 +1,217 @@
 +#!/usr/bin/env python3
 +# -*- coding: utf-8 -*-
 +# input-remapper - GUI for device specific keyboard mappings
@@ -110,6 +110,10 @@ index 0000000..174bcfa
 +    If the trigger is released and no direction fired, `click` runs.
 +    If another key or button is pressed during the hold, nothing runs.
 +
++    A new press while the output of the previous hold is still running (e.g. the
++    click's key sleeps) is tracked as a hold of its own once that output is done.
++    The MacroHandler doesn't restart a running macro, so the task loops instead.
++
 +    The movement events are only observed, not consumed: the cursor keeps moving.
 +    """
 +
@@ -154,6 +158,9 @@ index 0000000..174bcfa
 +    ]
 +
 +    def __init__(self, *args, **kwargs) -> None:
++        # Counts presses of the trigger, so `run` can tell that a new hold
++        # started while it was busy with the previous one.
++        self._presses = 0
 +        super().__init__(*args, **kwargs)
 +        threshold_argument = self.get_argument("threshold")
 +        if threshold_argument._variable is not None and (
@@ -173,6 +180,11 @@ index 0000000..174bcfa
 +        combination = getattr(self.mapping, "input_combination", None) or []
 +        return {input_config.type_and_code for input_config in combination}
 +
++    def press_trigger(self) -> None:
++        if not self.is_holding():
++            self._presses += 1
++        super().press_trigger()
++
 +    @staticmethod
 +    def _direction(dx: float, dy: float) -> str:
 +        if abs(dx) >= abs(dy):
@@ -181,6 +193,21 @@ index 0000000..174bcfa
 +
 +    async def run(self, callback) -> None:
 +        assert self.context is not None
++        while True:
++            presses = self._presses
++            await self._run_hold(callback)
++            if self._presses == presses:
++                # The macro stays active as long as the trigger is held.
++                await self._trigger_release_event.wait()
++                if self._presses == presses:
++                    return
++            # The trigger was pressed again while this hold's output ran (or just
++            # after the release, before this task resumed). The MacroHandler
++            # doesn't restart a running macro, so that press is handled here as a
++            # new hold. Several presses in that window count as one.
++
++    async def _run_hold(self, callback) -> None:
++        """Track one hold of the trigger and run what it decided."""
 +        threshold = self.get_argument("threshold").get_value()
 +        if threshold is None:
 +            threshold = DEFAULT_THRESHOLD
@@ -190,7 +217,6 @@ index 0000000..174bcfa
 +            # A $variable with a bad value. Do nothing rather than fire on any
 +            # movement.
 +            logger.error(str(error))
-+            await self._trigger_release_event.wait()
 +            return
 +
 +        trigger_inputs = self._trigger_type_and_codes()
@@ -245,9 +271,6 @@ index 0000000..174bcfa
 +            click = self.get_argument("click").get_value()
 +            if click:
 +                await click.run(callback)
-+
-+        # The macro stays active as long as the trigger is held.
-+        await self._trigger_release_event.wait()
 diff --git a/readme/macros.md b/readme/macros.md
 index 4ed488b..eb16493 100644
 --- a/readme/macros.md
@@ -296,10 +319,10 @@ index 4ed488b..eb16493 100644
  > Run all provided macros in parallel.
 diff --git a/tests/unit/test_macros/test_gesture.py b/tests/unit/test_macros/test_gesture.py
 new file mode 100644
-index 0000000..c97ae2e
+index 0000000..f656a85
 --- /dev/null
 +++ b/tests/unit/test_macros/test_gesture.py
-@@ -0,0 +1,377 @@
+@@ -0,0 +1,436 @@
 +#!/usr/bin/env python3
 +# -*- coding: utf-8 -*-
 +# input-remapper - GUI for device specific keyboard mappings
@@ -567,6 +590,65 @@ index 0000000..c97ae2e
 +        self.assertListEqual(
 +            self.result, tap(BTN_SIDE) + tap(BTN_SIDE) + tap(KEY_L)
 +        )
++
++    async def test_press_during_the_click_is_a_new_hold(self):
++        # The click takes 2 * macro_key_sleep_ms after the release. A press in
++        # that window reaches the still running macro, which must track it.
++        macro = self.parse()
++        await self.press(macro)
++        await self.release_sequence(macro, InputEvent.key(BTN_SIDE, 0))
++        await asyncio.sleep(0.002)
++        await self.press(macro)
++        await asyncio.sleep(0.05)
++        await self.move(dx=80)
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(BTN_SIDE) + tap(KEY_R))
++        self.assertFalse(macro.running)
++        self.assertEqual(len(self.context.listeners), 0)
++
++    async def test_tap_during_the_click_clicks_again(self):
++        macro = self.parse()
++        await self.press(macro)
++        await self.release_sequence(macro, InputEvent.key(BTN_SIDE, 0))
++        await asyncio.sleep(0.002)
++        await self.trigger_sequence(macro, InputEvent.key(BTN_SIDE, 1))
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(BTN_SIDE) + tap(BTN_SIDE))
++        self.assertFalse(macro.running)
++
++    async def test_press_during_a_swipe_output_is_a_new_hold(self):
++        macro = self.parse(
++            "gesture(threshold=50, right=modify(KEY_A, key(KEY_R)), "
++            "left=key(KEY_L), click=key(BTN_SIDE))"
++        )
++        await self.press(macro)
++        await self.move(dx=60)
++        # modify() is still sleeping between its events
++        await self.release_sequence(macro, InputEvent.key(BTN_SIDE, 0))
++        await asyncio.sleep(0.002)
++        await self.press(macro)
++        await asyncio.sleep(0.05)
++        await self.move(dx=-60)
++        await self.release(macro)
++        self.assertListEqual(
++            self.result,
++            [(EV_KEY, KEY_A, 1)] + tap(KEY_R) + [(EV_KEY, KEY_A, 0)] + tap(KEY_L),
++        )
++        self.assertFalse(macro.running)
++
++    async def test_still_one_swipe_per_hold(self):
++        # The loop for presses during the output must not re-arm the same hold.
++        macro = self.parse()
++        await self.press(macro)
++        await self.move(dx=60)
++        await asyncio.sleep(0.05)
++        await self.move(dy=60)
++        await asyncio.sleep(0.05)
++        self.assertListEqual(self.result, tap(KEY_R))
++        self.assertTrue(macro.running)
++        await self.release(macro)
++        self.assertListEqual(self.result, tap(KEY_R))
++        self.assertFalse(macro.running)
 +
 +    async def test_float_threshold_and_variable(self):
 +        macro = self.parse(

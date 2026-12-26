@@ -1,7 +1,7 @@
 pkgbase = input-remapper
 	pkgdesc = A tool to change and program the mapping of your input device buttons (with gesture() macro)
 	pkgver = 2.2.1
-	pkgrel = 1.1
+	pkgrel = 1.2
 	url = https://github.com/sezanzeb/input-remapper
 	arch = any
 	license = GPL-3.0-or-later
@@ -27,6 +27,6 @@ pkgbase = input-remapper
 	source = input-remapper-2.2.1.tar.gz::https://github.com/sezanzeb/input-remapper/archive/refs/tags/2.2.1.tar.gz
 	source = 0001-add-gesture-macro-task.patch
 	sha256sums = 6ad3d58829e29f2943cbc874b910a94e699428547240f3e5b2a4acbd34e62d2f
-	sha256sums = f8be93cdc63034c124e142f98b4988414c84a08cb12f2ec0b94521bbd657fbf2
+	sha256sums = 2ec7bf74fe78a8feb3adc19bd64c9ace9cf0c635b47cfc632fcdeb62d4db0930
 
 pkgname = input-remapper

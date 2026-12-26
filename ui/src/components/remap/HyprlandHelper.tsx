@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import type { Binding } from "../../bindings/Binding";
 import type { RemapInput } from "../../bindings/RemapInput";
-import { hyprlandSuggestions } from "../../lib/remap";
+import { hyprlandSuggestions, hyprlandWarnings } from "../../lib/remap";
 
 /**
  * Suggested `bind =` lines for the combos a profile sends. They are templates
@@ -17,11 +17,12 @@ export function HyprlandHelper({
 }) {
   const id = useId();
   const suggestions = hyprlandSuggestions(bindings, inputs);
+  const warnings = hyprlandWarnings(bindings, inputs);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState<string | null>(null);
   const [copyError, setCopyError] = useState(false);
 
-  if (suggestions.length === 0) return null;
+  if (suggestions.length === 0 && warnings.length === 0) return null;
 
   const lineOf = (key: string, fallback: string) => edits[key] ?? fallback;
 
@@ -51,45 +52,58 @@ export function HyprlandHelper({
           <code>~/.config/hypr/hyprland.conf</code>. Edit the action after the key to taste;
           TuxRazer does not change your configuration.
         </p>
-        <ul className="hypr-lines">
-          {suggestions.map((s) => {
-            const value = lineOf(s.key, s.line);
-            return (
-              <li key={s.key} className="hypr-line">
-                <label htmlFor={`${id}-${s.key}`} className="small">
-                  {s.source}
-                </label>
-                <div className="hypr-line-row">
-                  <input
-                    id={`${id}-${s.key}`}
-                    type="text"
-                    className="mono-input"
-                    spellCheck={false}
-                    value={value}
-                    onChange={(e) => setEdits((m) => ({ ...m, [s.key]: e.target.value }))}
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-small"
-                    aria-label={`Copy line for ${s.source}`}
-                    onClick={() => void copy(s.key, value)}
-                  >
-                    {copied === s.key ? "Copied" : "Copy"}
-                  </button>
-                </div>
+        {warnings.length > 0 && (
+          <ul className="hypr-warnings" aria-label="Combos without a suggestion">
+            {warnings.map((w) => (
+              <li key={w.key} className="small">
+                <strong>{w.source}:</strong> {w.message}
               </li>
-            );
-          })}
-        </ul>
-        <div className="card-actions">
-          <button
-            type="button"
-            className="btn btn-ghost btn-small"
-            onClick={() => void copy("__all", all)}
-          >
-            {copied === "__all" ? "Copied all" : "Copy all"}
-          </button>
-        </div>
+            ))}
+          </ul>
+        )}
+        {suggestions.length > 0 && (
+          <ul className="hypr-lines">
+            {suggestions.map((s) => {
+              const value = lineOf(s.key, s.line);
+              return (
+                <li key={s.key} className="hypr-line">
+                  <label htmlFor={`${id}-${s.key}`} className="small">
+                    {s.source}
+                  </label>
+                  <div className="hypr-line-row">
+                    <input
+                      id={`${id}-${s.key}`}
+                      type="text"
+                      className="mono-input"
+                      spellCheck={false}
+                      value={value}
+                      onChange={(e) => setEdits((m) => ({ ...m, [s.key]: e.target.value }))}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-small"
+                      aria-label={`Copy line for ${s.source}`}
+                      onClick={() => void copy(s.key, value)}
+                    >
+                      {copied === s.key ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {suggestions.length > 0 && (
+          <div className="card-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-small"
+              onClick={() => void copy("__all", all)}
+            >
+              {copied === "__all" ? "Copied all" : "Copy all"}
+            </button>
+          </div>
+        )}
         <p className="sr-only" role="status">
           {copied ? "Copied to the clipboard." : ""}
         </p>
