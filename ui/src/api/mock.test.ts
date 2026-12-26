@@ -164,3 +164,38 @@ describe("mockApi", () => {
     expect(again.unchanged).toHaveLength(3);
   });
 });
+
+describe("mock main zone (Cobra-like mouse)", () => {
+  it("repaints the logo physically on a main write but keeps the reported logo state", async () => {
+    const api = createMockApi();
+    const before = (await api.deviceState(MOCK_IDS.mouse)).lighting.find((z) => z.zone === "logo");
+    const color = { r: 1, g: 2, b: 3 };
+    await api.applySetting(MOCK_IDS.mouse, {
+      kind: "effect",
+      zone: "main",
+      effect: { kind: "static", color },
+    });
+    const after = await api.deviceState(MOCK_IDS.mouse);
+    expect(after.lighting.find((z) => z.zone === "logo")).toEqual(before);
+    expect(after.lighting.find((z) => z.zone === "main")?.effect).toEqual({
+      kind: "static",
+      color,
+    });
+    const physical = api.controls.physicalLighting(MOCK_IDS.mouse);
+    expect(physical.find((z) => z.zone === "logo")?.effect).toEqual({ kind: "static", color });
+    expect(physical.find((z) => z.zone === "main")?.effect).toEqual({ kind: "static", color });
+  });
+
+  it("changes only the logo on a logo write", async () => {
+    const api = createMockApi();
+    await api.applySetting(MOCK_IDS.mouse, {
+      kind: "effect",
+      zone: "logo",
+      effect: { kind: "none" },
+    });
+    const physical = api.controls.physicalLighting(MOCK_IDS.mouse);
+    expect(physical.find((z) => z.zone === "logo")?.effect).toEqual({ kind: "none" });
+    // Seeded main effect is untouched.
+    expect(physical.find((z) => z.zone === "main")?.effect).toEqual({ kind: "spectrum" });
+  });
+});

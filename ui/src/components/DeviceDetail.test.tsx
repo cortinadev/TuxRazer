@@ -47,7 +47,7 @@ describe("capability-driven rendering", () => {
     expect(card("Polling rate")).toBeInTheDocument();
     expect(card("Battery")).toHaveTextContent("72%");
     expect(card("Power")).toBeInTheDocument();
-    expect(card("Lighting")).toBeInTheDocument();
+    expect(card("Lighting: All LEDs")).toBeInTheDocument();
     expect(card("Lighting: Logo")).toBeInTheDocument();
     expect(
       within(card("Sensitivity (DPI)")).getByRole("group", { name: /Active DPI stage/ }),
@@ -85,7 +85,14 @@ describe("capability-driven rendering", () => {
     };
     renderWithStore(
       <DeviceDetail
-        entry={{ device, connected: true, state: null, stateError: null, loadingState: false }}
+        entry={{
+          device,
+          connected: true,
+          state: null,
+          stateError: null,
+          loadingState: false,
+          staleZones: [],
+        }}
       />,
       store,
     );
@@ -169,5 +176,82 @@ describe("apply flow", () => {
     const { api } = await renderDevice(MOCK_IDS.mouse);
     act(() => api.controls.disconnect(MOCK_IDS.mouse));
     expect(await screen.findByText("Device disconnected")).toBeInTheDocument();
+  });
+});
+
+describe('"main" zone on devices with other zones', () => {
+  const note = /Updated by All LEDs\. The reported effect may be outdated\./;
+
+  it('labels main "All LEDs" with a hint naming the other zones', async () => {
+    await renderDevice(MOCK_IDS.mouse);
+    const all = card("Lighting: All LEDs");
+    expect(all).toHaveTextContent("Changes every LED on the device, including Logo.");
+    expect(all).toHaveAccessibleDescription("Changes every LED on the device, including Logo.");
+    expect(screen.queryByRole("region", { name: "Lighting" })).toBeNull();
+    expect(within(card("Lighting: Logo")).queryByText(/every LED/)).toBeNull();
+  });
+
+  it("keeps the plain label when main is the only zone", async () => {
+    await renderDevice(MOCK_IDS.keyboard);
+    expect(card("Lighting")).not.toHaveTextContent(/every LED/);
+    expect(screen.queryByRole("region", { name: /All LEDs/ })).toBeNull();
+  });
+
+  it("flags other zones after a main apply and clears the flag on a logo apply", async () => {
+    const user = userEvent.setup();
+    const { api } = await renderDevice(MOCK_IDS.mouse);
+    const spy = vi.spyOn(api, "applySetting");
+    const all = card("Lighting: All LEDs");
+    const logo = card("Lighting: Logo");
+    expect(within(logo).queryByText(note)).toBeNull();
+
+    await user.selectOptions(within(all).getByRole("combobox", { name: "Effect" }), "static");
+    await user.click(within(all).getByRole("button", { name: "Apply" }));
+    expect(await within(all).findByText("Applied", { selector: ".badge" })).toBeVisible();
+
+    expect(within(logo).getByRole("note")).toHaveTextContent(note);
+    expect(within(all).queryByText(note)).toBeNull();
+    // Only the one write the user asked for: nothing extra sent to the logo.
+    expect(spy).toHaveBeenCalledTimes(1);
+    // The mock mirrors the hardware: the logo LED follows main, the report does not.
+    const reported = (await api.deviceState(MOCK_IDS.mouse)).lighting.find(
+      (z) => z.zone === "logo",
+    );
+    const physical = api.controls.physicalLighting(MOCK_IDS.mouse).find((z) => z.zone === "logo");
+    expect(reported?.effect).toBeNull();
+    expect(physical?.effect?.kind).toBe("static");
+
+    await user.selectOptions(within(logo).getByRole("combobox", { name: "Effect" }), "spectrum");
+    await user.click(within(logo).getByRole("button", { name: "Apply" }));
+    expect(await within(logo).findByText("Applied", { selector: ".badge" })).toBeVisible();
+    expect(within(logo).queryByText(note)).toBeNull();
+  });
+
+  it("clears the flag when a refresh reports a different value for the zone", async () => {
+    const user = userEvent.setup();
+    const { api, store } = await renderDevice(MOCK_IDS.mouse);
+    const all = card("Lighting: All LEDs");
+    const logo = card("Lighting: Logo");
+    await user.selectOptions(within(all).getByRole("combobox", { name: "Effect" }), "static");
+    await user.click(within(all).getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(within(logo).getByRole("note")).toHaveTextContent(note));
+
+    // Same reported value: the flag stays.
+    await act(() => store.refreshDevice(MOCK_IDS.mouse));
+    expect(within(logo).getByRole("note")).toHaveTextContent(note);
+
+    // The daemon now reports something else for the logo (e.g. changed elsewhere).
+    const state = await api.deviceState(MOCK_IDS.mouse);
+    const lighting = state.lighting.map((z) =>
+      z.zone === "logo" ? { ...z, effect: { kind: "spectrum" as const } } : z,
+    );
+    act(() =>
+      store.handleEvent({
+        kind: "stateChanged",
+        id: MOCK_IDS.mouse,
+        state: { ...state, lighting },
+      }),
+    );
+    expect(within(logo).queryByText(note)).toBeNull();
   });
 });

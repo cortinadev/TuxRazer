@@ -18,6 +18,24 @@ export const ZONE_LABELS: Record<LightingZone, string> = {
   fullyCharged: "Fully charged",
 };
 
+/** Label of the `main` zone when it also drives the device's other zones. */
+export const ALL_LEDS_LABEL = "All LEDs";
+
+/** "A", "A and B", "A, B and C". */
+export function formatList(items: readonly string[]): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
+ * Display label for a lighting zone. `coveredByMain` lists the other zones a
+ * `main` write repaints (see `zonesCoveredByMain`); when non-empty, `main` is
+ * shown as "All LEDs".
+ */
+export function zoneLabel(zone: LightingZone, coveredByMain: readonly LightingZone[] = []): string {
+  return zone === "main" && coveredByMain.length > 0 ? ALL_LEDS_LABEL : ZONE_LABELS[zone];
+}
+
 export const KIND_LABELS: Record<DeviceKind, string> = {
   keyboard: "Keyboard",
   mouse: "Mouse",

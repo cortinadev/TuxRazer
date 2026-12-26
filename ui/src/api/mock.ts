@@ -13,6 +13,8 @@ import type { Effect } from "../bindings/Effect";
 import type { ErrorKind } from "../bindings/ErrorKind";
 import type { Profile } from "../bindings/Profile";
 import type { SettingChange } from "../bindings/SettingChange";
+import type { ZoneState } from "../bindings/ZoneState";
+import { zonesCoveredByMain } from "../lib/capabilities";
 import { TuxApiError } from "./errors";
 import type { TuxApi } from "./types";
 
@@ -31,6 +33,13 @@ export interface MockControls {
   disconnect(id: string): void;
   /** Plugs a previously disconnected device back in (emits `added`). */
   reconnect(id: string): void;
+  /**
+   * What the LEDs physically show, per zone. Unlike the reported state, a
+   * write to `main` repaints every zone here (as on a real Cobra HyperSpeed,
+   * where the chroma interface addresses all LEDs), while the daemon keeps
+   * reporting each other zone's previous effect.
+   */
+  physicalLighting(id: string): ZoneState[];
   /** Makes the next `apply_setting` reject with this error kind. */
   failNextWrite(kind: ErrorKind | null): void;
   /** Current simulation flags, for the dev toolbar. */
@@ -380,6 +389,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
   const now = options.now ?? (() => new Date());
   const devices = seedDevices();
   const states = seedStates();
+  const physical: Record<string, ZoneState[]> = Object.fromEntries(
+    Object.entries(states).map(([id, s]) => [id, clone(s.lighting)]),
+  );
   const profiles = new Map(seedProfiles(now().toISOString()).map((p) => [p.id, p]));
   const listeners = new Set<(e: DeviceEvent) => void>();
   const flags: MockFlags = {
@@ -452,6 +464,17 @@ export function createMockApi(options: MockOptions = {}): MockApi {
     }
     const next = applyToState(getState(id), change);
     states[id] = next;
+    if (change.kind === "effect" || change.kind === "brightness") {
+      // The reported state only changes for the written zone; physically a
+      // `main` write also repaints the zones it covers.
+      const zones = [
+        change.zone,
+        ...(change.zone === "main" ? zonesCoveredByMain(device.capabilities) : []),
+      ];
+      let lit: DeviceState = { ...next, lighting: physical[id] ?? [] };
+      for (const zone of zones) lit = applyToState(lit, { ...change, zone });
+      physical[id] = lit.lighting;
+    }
     return next;
   };
 
@@ -460,6 +483,9 @@ export function createMockApi(options: MockOptions = {}): MockApi {
       return { ...flags, disconnected: [...flags.disconnected] };
     },
     allDeviceIds: devices.map((d) => d.id),
+    physicalLighting(id) {
+      return clone(physical[id] ?? []);
+    },
     setDaemonDown(down) {
       if (flags.daemonDown === down) return;
       flags.daemonDown = down;

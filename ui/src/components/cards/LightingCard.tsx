@@ -2,6 +2,7 @@
 import { useId, useState } from "react";
 import type { Effect } from "../../bindings/Effect";
 import type { EffectKind } from "../../bindings/EffectKind";
+import type { LightingZone } from "../../bindings/LightingZone";
 import type { LightingZoneCaps } from "../../bindings/LightingZoneCaps";
 import type { SettingChange } from "../../bindings/SettingChange";
 import type { ZoneState } from "../../bindings/ZoneState";
@@ -14,7 +15,7 @@ import {
   withColor,
   withSpeed,
 } from "../../lib/effects";
-import { ZONE_LABELS } from "../../lib/format";
+import { ALL_LEDS_LABEL, ZONE_LABELS, formatList, zoneLabel } from "../../lib/format";
 import { NumberSlider } from "../NumberSlider";
 import { Segmented } from "../Segmented";
 import { SettingCard } from "./SettingCard";
@@ -24,11 +25,21 @@ interface Props {
   deviceId: string;
   caps: LightingZoneCaps;
   state: ZoneState | undefined;
+  /** Other zones a write to this card repaints (only for `main`; see `zonesCoveredByMain`). */
+  coveredZones?: readonly LightingZone[];
+  /** True when an "All LEDs" write may have made this zone's reported state outdated. */
+  mayBeOutdated?: boolean;
 }
 
 const sameEffect = (a: Effect | null, b: Effect | null) => JSON.stringify(a) === JSON.stringify(b);
 
-export function LightingCard({ deviceId, caps, state }: Props) {
+export function LightingCard({
+  deviceId,
+  caps,
+  state,
+  coveredZones = [],
+  mayBeOutdated = false,
+}: Props) {
   const id = useId();
   const { status, error, apply, touch } = useApply(deviceId);
   const [draftEffect, setDraftEffect] = useState<Effect | null>(null);
@@ -59,11 +70,19 @@ export function LightingCard({ deviceId, caps, state }: Props) {
 
   const colors = effectColors(effect);
   const speed = effect ? speedRange(effect.kind) : null;
-  const title = caps.zone === "main" ? "Lighting" : `Lighting: ${ZONE_LABELS[caps.zone]}`;
+  const allLeds = caps.zone === "main" && coveredZones.length > 0;
+  const title =
+    caps.zone === "main" && !allLeds
+      ? "Lighting"
+      : `Lighting: ${zoneLabel(caps.zone, allLeds ? coveredZones : [])}`;
+  const hint = allLeds
+    ? `Changes every LED on the device, including ${formatList(coveredZones.map((z) => ZONE_LABELS[z]))}.`
+    : undefined;
 
   return (
     <SettingCard
       title={title}
+      hint={hint}
       editable={{
         dirty: effectDirty || brightnessDirty,
         status,
@@ -72,6 +91,12 @@ export function LightingCard({ deviceId, caps, state }: Props) {
         onRevert: revert,
       }}
     >
+      {mayBeOutdated && (
+        <p className="zone-note muted small" role="note">
+          Updated by {ALL_LEDS_LABEL}. The reported effect may be outdated.
+        </p>
+      )}
+
       {hasEffects && (
         <div className="field">
           <label htmlFor={`${id}-effect`}>Effect</label>
