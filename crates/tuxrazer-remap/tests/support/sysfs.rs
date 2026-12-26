@@ -90,6 +90,39 @@ pub fn dock_nodes(port: &'static str) -> Vec<(Node, &'static str)> {
     ]
 }
 
+/// The dock's nodes with TuxRazer's patched razeraccessory: KEY_F23 and
+/// KEY_F24 on interface 0 (captured on the owner's machine).
+pub fn dock_nodes_patched(port: &'static str) -> Vec<(Node, &'static str)> {
+    let mut v = dock_nodes(port);
+    v[0].0.caps = &[
+        ("ev", "17"),
+        ("key", "1f0000 6 100000 0 0"),
+        ("rel", "1943"),
+        ("msc", "10"),
+    ];
+    v
+}
+
+pub const WIRED_COBRA: &str = "Razer Razer Cobra HyperSpeed";
+pub const WIRED_COBRA_ID: &str = "XXCOBRAWIRED1";
+
+/// A wired Cobra HyperSpeed (0x00DA), modelled on the dock's interfaces
+/// (not captured from the hardware): mouse, keyboard, consumer.
+pub fn wired_cobra_nodes() -> Vec<(Node, &'static str)> {
+    dock_nodes("3")
+        .into_iter()
+        .zip(["event30", "event31", "event32"])
+        .map(|((mut n, iface), event)| {
+            n.event = event;
+            n.input =
+                Box::leak(format!("input{}", 60 + iface.parse::<u32>().unwrap()).into_boxed_str());
+            n.name = WIRED_COBRA;
+            n.id = ("0003", "1532", "00da");
+            (n, iface)
+        })
+        .collect()
+}
+
 pub fn huntsman_nodes() -> Vec<(Node, &'static str)> {
     vec![
         (
@@ -217,9 +250,28 @@ impl FakeSys {
                 self.root().join("sys/bus/hid/devices").join(&hid_name),
             )
             .unwrap();
+            fs::create_dir_all(hid.join("hidraw").join(format!("hidraw{}", self.hid_seq))).unwrap();
             self.add_node_at(&hid.join("input").join(node.input), node);
         }
         usb
+    }
+
+    /// A loaded razermouse module of `version` built from DKMS source that
+    /// does (`patched`) or does not carry TuxRazer's DPI-button patch.
+    pub fn add_razermouse(&self, version: &str, patched: bool) {
+        let module = self.root().join("sys/module/razermouse");
+        fs::create_dir_all(&module).unwrap();
+        fs::write(module.join("version"), format!("{version}\n")).unwrap();
+        let src = self
+            .root()
+            .join(format!("usr/src/openrazer-driver-{version}/driver"));
+        fs::create_dir_all(&src).unwrap();
+        let body = if patched {
+            "static void razer_cobra_dpi_report(struct razer_mouse_device *rdev) {}\n"
+        } else {
+            "/* upstream */\n"
+        };
+        fs::write(src.join("razermouse_driver.c"), body).unwrap();
     }
 
     /// Adds a non-USB node (e.g. a power button) under `platform`.
@@ -264,8 +316,17 @@ impl FakeSys {
     /// The machine the bitmaps came from: dock on 1-2, Huntsman on 1-1,
     /// plus a power button.
     pub fn desk() -> Self {
+        Self::desk_with(dock_nodes("2"))
+    }
+
+    /// [`desk`](Self::desk) with TuxRazer's patched razeraccessory.
+    pub fn desk_patched() -> Self {
+        Self::desk_with(dock_nodes_patched("2"))
+    }
+
+    fn desk_with(dock: Vec<(Node, &'static str)>) -> Self {
         let mut s = Self::new();
-        s.add_usb("1-2", ("1532", "00a4"), &dock_nodes("2"), Some(DOCK_ID));
+        s.add_usb("1-2", ("1532", "00a4"), &dock, Some(DOCK_ID));
         s.add_usb(
             "1-1",
             ("1532", "026b"),
@@ -301,6 +362,28 @@ fn device(id: &str, name: &str, kind: DeviceKind, pid: u16) -> Device {
 /// The OpenRazer view of the desk: dock, docked Cobra (paired PID 00B0
 /// after `link_docked`), Huntsman.
 pub fn devices() -> Vec<Device> {
+    devices_with_cobra_pid(0x00b0)
+}
+
+/// The desk with the docked mouse's paired PID 0x00DB, as a Cobra
+/// HyperSpeed reports it.
+pub fn devices_cobra() -> Vec<Device> {
+    devices_with_cobra_pid(0x00db)
+}
+
+/// A wired Cobra HyperSpeed.
+pub fn wired_cobra_device() -> Device {
+    let mut d = device(
+        WIRED_COBRA_ID,
+        "Razer Cobra HyperSpeed",
+        DeviceKind::Mouse,
+        0x00da,
+    );
+    d.connection = ConnectionKind::Wired;
+    d
+}
+
+pub fn devices_with_cobra_pid(cobra_pid: u16) -> Vec<Device> {
     let dock = device(
         DOCK_ID,
         "Razer Mouse Dock Pro",
@@ -311,7 +394,7 @@ pub fn devices() -> Vec<Device> {
         COBRA_ID,
         "Razer Cobra HyperSpeed (Docked)",
         DeviceKind::Mouse,
-        0x00b0,
+        cobra_pid,
     );
     cobra.connection = ConnectionKind::Docked;
     cobra.parent_id = Some(DOCK_ID.into());

@@ -430,6 +430,9 @@ mod tests {
             path_env: None,
             // Never the real system bus.
             client: ControlClient::with_address("unix:path=/nonexistent/tuxrazer-test-bus"),
+            device_mode: tuxrazer_remap::DeviceModeClient::with_address(
+                "unix:path=/nonexistent/tuxrazer-test-bus",
+            ),
             layout_override: None,
         });
         AppCore::new(Arc::new(MockProvider::new()), Ok(ProfileStore::new(dir))).with_remap(remap)

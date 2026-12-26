@@ -13,7 +13,7 @@ use tuxrazer_core::ErrorKind;
 use tuxrazer_core::remap::*;
 use tuxrazer_remap::files::IrConfigDir;
 use tuxrazer_remap::sysfs::Sysfs;
-use tuxrazer_remap::{ControlClient, RemapConfig, RemapService, RemapStore};
+use tuxrazer_remap::{ControlClient, DeviceModeClient, RemapConfig, RemapService, RemapStore};
 
 const SHORT: Duration = Duration::from_millis(400);
 
@@ -131,6 +131,7 @@ fn env(addr: &str, gestures: bool) -> Env {
         install_root: home.path().to_path_buf(),
         path_env: None,
         client: client(addr),
+        device_mode: DeviceModeClient::with_address(addr).with_timeout(SHORT),
         layout_override: Some("es".into()),
     });
     Env {
@@ -315,6 +316,7 @@ fn not_installed_and_no_daemon() {
             install_root: home.path().to_path_buf(),
             path_env: None,
             client: client(&addr),
+            device_mode: DeviceModeClient::with_address(&addr).with_timeout(SHORT),
             layout_override: None,
         });
         let status = service.status().await;

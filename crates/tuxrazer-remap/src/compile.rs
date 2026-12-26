@@ -215,7 +215,8 @@ fn output(b: &Binding, input_kind: InputKind, layout: Option<Layout>) -> TuxResu
 }
 
 /// Compiles `profile` for `dev`. Each binding yields one mapping per evdev
-/// node that advertises its input, each with that node's `origin_hash`.
+/// node that advertises its input (only the reporting node for driver-mode
+/// inputs, [`DeviceNodes::nodes_for`]), each with that node's `origin_hash`.
 /// The profile must already be validated against `dev.inputs`.
 pub fn compile(
     profile: &RemapProfile,
@@ -231,7 +232,7 @@ pub fn compile(
             .ok_or_else(|| invalid(format!("'{}' is not a key or button name", b.input)))?;
         let o = output(b, input.kind, layout)
             .map_err(|e| TuxError::new(e.kind, format!("{}: {}", input.label, e.message)))?;
-        for (i, node) in dev.nodes_with(code).enumerate() {
+        for (i, node) in dev.nodes_for(input, code).enumerate() {
             let name = if i == 0 {
                 format!("TuxRazer: {}", input.label)
             } else {

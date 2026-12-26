@@ -37,6 +37,16 @@ fn nodes(id: &str) -> DeviceNodes {
         .unwrap()
 }
 
+/// The desk with TuxRazer's patched driver and a docked Cobra HyperSpeed:
+/// adds the DPI button (KEY_F23 click, KEY_F24 hold) from interface 1.
+fn nodes_dpi(id: &str) -> DeviceNodes {
+    let fake = FakeSys::desk_patched();
+    let devs = devices_cobra();
+    match_device(&Sysfs::new(fake.root()), find(&devs, id), &devs)
+        .unwrap()
+        .unwrap()
+}
+
 fn keys(k: &[&str]) -> KeyCombo {
     k.iter().map(|s| s.to_string()).collect()
 }
@@ -467,6 +477,36 @@ fn cases() -> Vec<Case> {
         ),
         layout: Some(Layout::Es),
     });
+    // The DPI button (`nodes_dpi`): click as a key, hold as a gesture.
+    v.push(Case {
+        name: "dpi_click_and_hold_gesture",
+        profile: profile(
+            COBRA_ID,
+            vec![
+                ("KEY_F23", k(&["KEY_LEFTCTRL", "KEY_C"])),
+                (
+                    "KEY_F24",
+                    gesture(
+                        50,
+                        [
+                            super_ctrl("KEY_UP"),
+                            super_ctrl("KEY_DOWN"),
+                            super_ctrl("KEY_LEFT"),
+                            super_ctrl("KEY_RIGHT"),
+                            Original,
+                        ],
+                    ),
+                ),
+                ("BTN_SIDE", k(&["KEY_BACK"])),
+            ],
+        ),
+        layout: None,
+    });
+    v.push(Case {
+        name: "dpi_hold_only",
+        profile: profile(COBRA_ID, vec![("KEY_F24", k(&["BTN_MIDDLE"]))]),
+        layout: None,
+    });
     v
 }
 
@@ -531,7 +571,11 @@ fn matrix_compiles_and_targets_are_minimal() {
     }
     let mut index = Vec::new();
     for c in cases() {
-        let n = nodes(&c.profile.device_id);
+        let n = if c.name.starts_with("dpi_") {
+            nodes_dpi(&c.profile.device_id)
+        } else {
+            nodes(&c.profile.device_id)
+        };
         if c.name.starts_with("known_bug_") {
             continue;
         }
