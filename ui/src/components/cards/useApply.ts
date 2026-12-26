@@ -8,8 +8,9 @@ export type ApplyStatus = "idle" | "applying" | "applied" | "error";
 
 /**
  * Explicit-apply flow shared by every settings card. Changes are written in
- * order; on the first failure the store has already re-read the device, so the
- * caller drops its draft and the card shows the real (reverted) state.
+ * order (`AppStore.applyChanges`); on the first failure the store has
+ * already re-read the device, so the caller drops its draft and the card
+ * shows the real (reverted) state.
  */
 export function useApply(deviceId: string) {
   const store = useStore();
@@ -22,9 +23,8 @@ export function useApply(deviceId: string) {
       setStatus("applying");
       setError(null);
       try {
-        for (const change of changes) {
-          await store.applySetting(deviceId, change);
-        }
+        // In order; a write to All LEDs also re-applies the zone overrides.
+        await store.applyChanges(deviceId, changes);
         setStatus("applied");
         return true;
       } catch (err) {

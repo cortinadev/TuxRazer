@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { MOCK_IDS, createMockApi } from "../api/mock";
+import { TuxApiError } from "../api/errors";
+import { MOCK_IDS, createMockApi, type MockApi } from "../api/mock";
 import type { Device } from "../bindings/Device";
 import { AppStore } from "../store/appStore";
 import { useAppState } from "../store/context";
@@ -60,6 +61,14 @@ describe("capability-driven rendering", () => {
     await openTab("Lighting");
     expect(card("Lighting: All LEDs")).toBeInTheDocument();
     expect(card("Lighting: Logo")).toBeInTheDocument();
+    // The logo follows All LEDs by default; its own controls appear once off.
+    const follow = within(card("Lighting: Logo")).getByRole("switch", {
+      name: "Same as All LEDs",
+    });
+    expect(follow).toBeChecked();
+    expect(within(card("Lighting: Logo")).queryByRole("combobox")).toBeNull();
+    fireEvent.click(follow);
+    await waitFor(() => expect(follow).toBeEnabled());
     // Logo effect is unreadable in the mock: shown as unknown, not guessed.
     expect(within(card("Lighting: Logo")).getByRole("combobox", { name: "Effect" })).toHaveValue(
       "",
@@ -102,6 +111,8 @@ describe("capability-driven rendering", () => {
           stateError: null,
           loadingState: false,
           staleZones: [],
+          lightingPrefs: { zones: [] },
+          zoneErrors: {},
         }}
       />,
       store,
@@ -225,63 +236,156 @@ describe('"main" zone on devices with other zones', () => {
     expect(screen.queryByRole("region", { name: /All LEDs/ })).toBeNull();
   });
 
-  it("flags other zones after a main apply and clears the flag on a logo apply", async () => {
+  const effectOf = async (api: MockApi, zone: string) =>
+    (await api.deviceState(MOCK_IDS.mouse)).lighting.find((z) => z.zone === zone)?.effect;
+  const physicalOf = (api: MockApi, zone: string) =>
+    api.controls.physicalLighting(MOCK_IDS.mouse).find((z) => z.zone === zone);
+
+  async function applyMainStatic(user: ReturnType<typeof userEvent.setup>) {
+    const all = card("Lighting: All LEDs");
+    await user.selectOptions(within(all).getByRole("combobox", { name: "Effect" }), "static");
+    await user.click(within(all).getByRole("button", { name: "Apply" }));
+    expect(await within(all).findByText("Applied", { selector: ".badge" })).toBeVisible();
+  }
+
+  async function makeLogoCustom(user: ReturnType<typeof userEvent.setup>) {
+    const logo = card("Lighting: Logo");
+    const follow = within(logo).getByRole("switch", { name: "Same as All LEDs" });
+    await user.click(follow);
+    await waitFor(() => expect(follow).toBeEnabled());
+    expect(follow).not.toBeChecked();
+    await user.selectOptions(within(logo).getByRole("combobox", { name: "Effect" }), "spectrum");
+    await user.click(within(logo).getByRole("button", { name: "Apply" }));
+    expect(await within(logo).findByText("Applied", { selector: ".badge" })).toBeVisible();
+  }
+
+  it("puts All LEDs first and the other zones under optional overrides", async () => {
+    await renderDevice(MOCK_IDS.mouse);
+    await openTab("Lighting");
+    const regions = screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby"));
+    expect(regions.length).toBe(2);
+    const all = card("Lighting: All LEDs");
+    expect(all).toHaveClass("card-primary");
+    const group = screen.getByRole("group", { name: "Zone overrides" });
+    expect(within(group).getByRole("region", { name: "Lighting: Logo" })).toBeVisible();
+    expect(within(group).queryByRole("region", { name: "Lighting: All LEDs" })).toBeNull();
+    expect(all.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows a following zone with the All LEDs effect after a main apply, with no note", async () => {
     const user = userEvent.setup();
     const { api } = await renderDevice(MOCK_IDS.mouse);
     const spy = vi.spyOn(api, "applySetting");
     await openTab("Lighting");
-    const all = card("Lighting: All LEDs");
     const logo = card("Lighting: Logo");
+    await applyMainStatic(user);
+
     expect(within(logo).queryByText(note)).toBeNull();
-
-    await user.selectOptions(within(all).getByRole("combobox", { name: "Effect" }), "static");
-    await user.click(within(all).getByRole("button", { name: "Apply" }));
-    expect(await within(all).findByText("Applied", { selector: ".badge" })).toBeVisible();
-
-    expect(within(logo).getByRole("note")).toHaveTextContent(note);
-    expect(within(all).queryByText(note)).toBeNull();
-    // Only the one write the user asked for: nothing extra sent to the logo.
+    expect(within(logo).queryByRole("note")).toBeNull();
+    expect(logo).toHaveTextContent("Shows the All LEDs lighting (currently Static)");
+    // Only the one write the user asked for.
     expect(spy).toHaveBeenCalledTimes(1);
     // The mock mirrors the hardware: the logo LED follows main, the report does not.
-    const reported = (await api.deviceState(MOCK_IDS.mouse)).lighting.find(
-      (z) => z.zone === "logo",
-    );
-    const physical = api.controls.physicalLighting(MOCK_IDS.mouse).find((z) => z.zone === "logo");
-    expect(reported?.effect).toBeNull();
-    expect(physical?.effect?.kind).toBe("static");
-
-    await user.selectOptions(within(logo).getByRole("combobox", { name: "Effect" }), "spectrum");
-    await user.click(within(logo).getByRole("button", { name: "Apply" }));
-    expect(await within(logo).findByText("Applied", { selector: ".badge" })).toBeVisible();
-    expect(within(logo).queryByText(note)).toBeNull();
+    expect(await effectOf(api, "logo")).toBeNull();
+    expect(physicalOf(api, "logo")?.effect?.kind).toBe("static");
   });
 
-  it("clears the flag when a refresh reports a different value for the zone", async () => {
+  it("re-applies a custom zone's own settings after every main write", async () => {
     const user = userEvent.setup();
-    const { api, store } = await renderDevice(MOCK_IDS.mouse);
+    const { api } = await renderDevice(MOCK_IDS.mouse);
     await openTab("Lighting");
-    const all = card("Lighting: All LEDs");
+    await makeLogoCustom(user);
+    const spy = vi.spyOn(api, "applySetting");
+    await applyMainStatic(user);
+
+    // All LEDs first, then the logo's own effect and brightness.
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
+    expect(spy.mock.calls.map(([, c]) => c)).toEqual([
+      expect.objectContaining({ kind: "effect", zone: "main" }),
+      { kind: "effect", zone: "logo", effect: { kind: "spectrum" } },
+      { kind: "brightness", zone: "logo", value: 60 },
+    ]);
+    expect(physicalOf(api, "logo")?.effect).toEqual({ kind: "spectrum" });
+    expect(physicalOf(api, "main")?.effect?.kind).toBe("static");
     const logo = card("Lighting: Logo");
-    await user.selectOptions(within(all).getByRole("combobox", { name: "Effect" }), "static");
-    await user.click(within(all).getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(within(logo).getByRole("note")).toHaveTextContent(note));
-
-    // Same reported value: the flag stays.
-    await act(() => store.refreshDevice(MOCK_IDS.mouse));
-    expect(within(logo).getByRole("note")).toHaveTextContent(note);
-
-    // The daemon now reports something else for the logo (e.g. changed elsewhere).
-    const state = await api.deviceState(MOCK_IDS.mouse);
-    const lighting = state.lighting.map((z) =>
-      z.zone === "logo" ? { ...z, effect: { kind: "spectrum" as const } } : z,
-    );
-    act(() =>
-      store.handleEvent({
-        kind: "stateChanged",
-        id: MOCK_IDS.mouse,
-        state: { ...state, lighting },
-      }),
-    );
     expect(within(logo).queryByText(note)).toBeNull();
+    expect(within(logo).getByRole("combobox", { name: "Effect" })).toHaveValue("spectrum");
+
+    // A brightness-only main write re-applies it too.
+    spy.mockClear();
+    const all = card("Lighting: All LEDs");
+    fireEvent.change(within(all).getByRole("slider", { name: "Brightness" }), {
+      target: { value: "30" },
+    });
+    await user.click(within(all).getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(3));
+    expect(spy.mock.calls[0]?.[1]).toEqual({ kind: "brightness", zone: "main", value: 30 });
+    expect(physicalOf(api, "logo")?.brightness).toBe(60);
+  });
+
+  it("shows an error on the zone when re-applying fails, and keeps the note", async () => {
+    const user = userEvent.setup();
+    const { api } = await renderDevice(MOCK_IDS.mouse);
+    await openTab("Lighting");
+    await makeLogoCustom(user);
+    const real = api.applySetting.bind(api);
+    vi.spyOn(api, "applySetting").mockImplementation((id, change) =>
+      change.kind === "effect" && change.zone === "logo"
+        ? Promise.reject(new TuxApiError("timeout", "The device did not answer."))
+        : real(id, change),
+    );
+    await applyMainStatic(user);
+    const logo = card("Lighting: Logo");
+    expect(await within(logo).findByRole("alert")).toHaveTextContent(
+      "The logo's own lighting was not applied.",
+    );
+    expect(within(logo).getByRole("note")).toHaveTextContent(note);
+    // The All LEDs write itself succeeded.
+    expect(within(card("Lighting: All LEDs")).queryByRole("alert")).toBeNull();
+  });
+
+  it("stores the choice locally and restores it without writing to the device", async () => {
+    const user = userEvent.setup();
+    const api = createMockApi();
+    await renderDevice(MOCK_IDS.mouse, api);
+    await openTab("Lighting");
+    await makeLogoCustom(user);
+    expect(await api.lightingPrefs(MOCK_IDS.mouse)).toEqual({
+      zones: [{ zone: "logo", followMain: false, effect: { kind: "spectrum" }, brightness: 60 }],
+    });
+
+    cleanup();
+    const spy = vi.spyOn(api, "applySetting");
+    await renderDevice(MOCK_IDS.mouse, api);
+    await openTab("Lighting");
+    const follow = within(card("Lighting: Logo")).getByRole("switch", {
+      name: "Same as All LEDs",
+    });
+    await waitFor(() => expect(follow).not.toBeChecked());
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("turning the switch back on gives the zone the All LEDs lighting", async () => {
+    const user = userEvent.setup();
+    const { api } = await renderDevice(MOCK_IDS.mouse);
+    await openTab("Lighting");
+    await makeLogoCustom(user);
+    const spy = vi.spyOn(api, "applySetting");
+    const follow = within(card("Lighting: Logo")).getByRole("switch", {
+      name: "Same as All LEDs",
+    });
+    await user.click(follow);
+    await waitFor(() => expect(follow).toBeEnabled());
+    expect(follow).toBeChecked();
+    expect(spy.mock.calls.map(([, c]) => c)).toEqual([
+      { kind: "effect", zone: "logo", effect: { kind: "spectrum" } },
+      { kind: "brightness", zone: "logo", value: 80 },
+    ]);
+    expect(within(card("Lighting: Logo")).queryByRole("combobox")).toBeNull();
+    // The own settings are kept for next time.
+    expect((await api.lightingPrefs(MOCK_IDS.mouse)).zones[0]).toMatchObject({
+      followMain: true,
+      effect: { kind: "spectrum" },
+    });
   });
 });

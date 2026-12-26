@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useId, useState } from "react";
+import { errorMessage, errorTitle, type TuxApiError } from "../../api/errors";
 import type { Effect } from "../../bindings/Effect";
 import type { EffectKind } from "../../bindings/EffectKind";
 import type { LightingZone } from "../../bindings/LightingZone";
@@ -29,6 +30,13 @@ interface Props {
   coveredZones?: readonly LightingZone[];
   /** True when an "All LEDs" write may have made this zone's reported state outdated. */
   mayBeOutdated?: boolean;
+  /**
+   * For zones covered by All LEDs: the "Same as All LEDs" switch. While on,
+   * the zone's own controls are hidden and `state` is what All LEDs shows.
+   */
+  follow?: { on: boolean; onChange: (on: boolean) => Promise<void> };
+  /** Why this zone's own configuration could not be applied or saved. */
+  zoneError?: TuxApiError | null;
 }
 
 const sameEffect = (a: Effect | null, b: Effect | null) => JSON.stringify(a) === JSON.stringify(b);
@@ -39,8 +47,11 @@ export function LightingCard({
   state,
   coveredZones = [],
   mayBeOutdated = false,
+  follow,
+  zoneError = null,
 }: Props) {
   const id = useId();
+  const [switching, setSwitching] = useState(false);
   const { status, error, apply, touch } = useApply(deviceId);
   const [draftEffect, setDraftEffect] = useState<Effect | null>(null);
   const [draftBrightness, setDraftBrightness] = useState<number | null>(null);
@@ -77,12 +88,61 @@ export function LightingCard({
       : `Lighting: ${zoneLabel(caps.zone, allLeds ? coveredZones : [])}`;
   const hint = allLeds
     ? `Changes every LED on the device, including ${formatList(coveredZones.map((z) => ZONE_LABELS[z]))}.`
-    : undefined;
+    : follow
+      ? `Optional: give the ${ZONE_LABELS[caps.zone].toLowerCase()} its own lighting instead of ${ALL_LEDS_LABEL}.`
+      : undefined;
+  const following = follow?.on ?? false;
+
+  const zoneErrorView = zoneError && (
+    <div className="inline-error" role="alert">
+      <strong>{errorTitle(zoneError.kind)}:</strong>{" "}
+      {`The ${ZONE_LABELS[caps.zone].toLowerCase()}'s own lighting was not applied. `}
+      {errorMessage(zoneError)}
+    </div>
+  );
+
+  const followSwitch = follow && (
+    <label className="checkbox follow-switch">
+      <input
+        type="checkbox"
+        role="switch"
+        className="switch"
+        checked={following}
+        disabled={switching || status === "applying"}
+        aria-describedby={`${id}-follow-desc`}
+        onChange={(e) => {
+          const on = e.target.checked;
+          revert();
+          touch();
+          setSwitching(true);
+          void follow.onChange(on).finally(() => setSwitching(false));
+        }}
+      />
+      Same as {ALL_LEDS_LABEL}
+    </label>
+  );
+
+  if (following) {
+    return (
+      <SettingCard title={title} hint={hint} className="card-override">
+        {followSwitch}
+        <p id={`${id}-follow-desc`} className="muted small">
+          {switching
+            ? "Applying…"
+            : `Shows the ${ALL_LEDS_LABEL} lighting${
+                appliedEffect ? ` (currently ${EFFECT_LABELS[appliedEffect.kind]})` : ""
+              }. Turn off to keep its own settings when ${ALL_LEDS_LABEL} changes.`}
+        </p>
+        {zoneErrorView}
+      </SettingCard>
+    );
+  }
 
   return (
     <SettingCard
       title={title}
       hint={hint}
+      className={allLeds ? "card-primary" : follow ? "card-override" : undefined}
       editable={{
         dirty: effectDirty || brightnessDirty,
         status,
@@ -91,6 +151,13 @@ export function LightingCard({
         onRevert: revert,
       }}
     >
+      {followSwitch}
+      {follow && (
+        <p id={`${id}-follow-desc`} className="muted small">
+          Keeps its own settings: TuxRazer re-applies them after every {ALL_LEDS_LABEL} change.
+        </p>
+      )}
+      {zoneErrorView}
       {mayBeOutdated && (
         <p className="zone-note muted small" role="note">
           Updated by {ALL_LEDS_LABEL}. The reported effect may be outdated.
