@@ -41,9 +41,13 @@ function Frame({
   );
 }
 
-/** Lit parts use the zone's color, falling back to "All LEDs" (main). */
+/**
+ * A part is lit only when the device reports that zone. Callers fill in the
+ * "All LEDs" (main) color for zones the device has (`zoneColorsOf`), so a part
+ * the device lacks, such as a wheel LED, is never drawn lit.
+ */
 function lit(colors: ZoneColors | undefined, zone: LightingZone): string | undefined {
-  return colors?.[zone] ?? colors?.main;
+  return colors?.[zone];
 }
 
 /** The mouse outline's shapes, reused by the Buttons diagram. */
