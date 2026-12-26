@@ -26,6 +26,13 @@ pub trait DeviceProvider: Send + Sync {
 
     async fn apply(&self, id: &str, change: &SettingChange) -> TuxResult<()>;
 
+    /// The device's official product image URL as the backend reports it
+    /// (OpenRazer: `razer.device.misc.getDeviceImage`), or `None`. A local
+    /// read only: callers decide whether to download it.
+    async fn device_image_url(&self, _id: &str) -> TuxResult<Option<String>> {
+        Ok(None)
+    }
+
     /// Stream of hotplug / backend availability events. State polling
     /// (battery, DPI) is done by the app layer, not the provider.
     fn events(&self) -> BoxStream<'static, DeviceEvent>;

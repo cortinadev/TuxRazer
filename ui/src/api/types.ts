@@ -5,9 +5,11 @@ import type { BackendStatus } from "../bindings/BackendStatus";
 import type { Device } from "../bindings/Device";
 import type { DeviceEvent } from "../bindings/DeviceEvent";
 import type { DeviceLightingPrefs } from "../bindings/DeviceLightingPrefs";
+import type { DeviceImage } from "../bindings/DeviceImage";
 import type { DeviceRemapState } from "../bindings/DeviceRemapState";
 import type { DeviceState } from "../bindings/DeviceState";
 import type { DiagnosticReport } from "../bindings/DiagnosticReport";
+import type { ImagePrefs } from "../bindings/ImagePrefs";
 import type { Profile } from "../bindings/Profile";
 import type { RemapProfile } from "../bindings/RemapProfile";
 import type { RemapStatus } from "../bindings/RemapStatus";
@@ -37,6 +39,9 @@ export const Commands = {
   deleteRemapProfile: "delete_remap_profile",
   applyRemapProfile: "apply_remap_profile",
   stopRemap: "stop_remap",
+  deviceImage: "device_image",
+  imagePrefs: "image_prefs",
+  setImagePrefs: "set_image_prefs",
 } as const;
 
 export type Unsubscribe = () => void;
@@ -79,5 +84,14 @@ export interface TuxApi {
   applyRemapProfile(id: string): Promise<DeviceRemapState>;
   /** Stops whatever TuxRazer applied to the device. */
   stopRemap(deviceId: string): Promise<DeviceRemapState>;
+  /**
+   * The device's product image: `null` when the backend reports none, `src`
+   * null while product images are off (no network access then).
+   */
+  deviceImage(deviceId: string): Promise<DeviceImage | null>;
+  /** Whether product images may be downloaded, and whether the user chose. */
+  imagePrefs(): Promise<ImagePrefs>;
+  /** Saves the choice (also marks the prompt as answered). */
+  setImagePrefs(enabled: boolean): Promise<ImagePrefs>;
   onDeviceEvent(handler: (event: DeviceEvent) => void): Unsubscribe;
 }

@@ -4,6 +4,7 @@
 mod commands;
 pub mod core;
 pub mod dpi_cycle;
+pub mod images;
 mod tray;
 
 use crate::core::AppCore;
@@ -84,9 +85,11 @@ pub fn run() {
         tracing::warn!("Lighting preferences disabled: {e}");
     }
     let core = Arc::new(AppCore::new(provider, store).with_lighting_prefs(lighting));
+    let images = Arc::new(images::ImageService::open_default());
 
     let result = tauri::Builder::default()
         .manage(core.clone())
+        .manage(images)
         .manage(tray::TrayState::default())
         .invoke_handler(tauri::generate_handler![
             commands::backend_status,
@@ -108,6 +111,9 @@ pub fn run() {
             commands::delete_remap_profile,
             commands::apply_remap_profile,
             commands::stop_remap,
+            commands::device_image,
+            commands::image_prefs,
+            commands::set_image_prefs,
         ])
         .setup(move |app| {
             tray::init(app.handle());

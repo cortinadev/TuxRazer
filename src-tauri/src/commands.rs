@@ -3,8 +3,10 @@
 //! `tuxrazer_core::ipc`.
 
 use crate::core::AppCore;
+use crate::images::ImageService;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
+use tuxrazer_core::images::{DeviceImage, ImagePrefs};
 use tuxrazer_core::ipc::DEVICE_EVENT;
 use tuxrazer_core::lighting::DeviceLightingPrefs;
 use tuxrazer_core::remap::{DeviceRemapState, RemapProfile, RemapStatus};
@@ -144,4 +146,28 @@ pub async fn apply_remap_profile(core: Core<'_>, id: String) -> Result<DeviceRem
 #[tauri::command]
 pub async fn stop_remap(core: Core<'_>, device_id: String) -> Result<DeviceRemapState, TuxError> {
     core.stop_remap(&device_id).await
+}
+
+type Images<'a> = State<'a, Arc<ImageService>>;
+
+/// Local D-Bus read of the image URL; downloads only if the user opted in.
+#[tauri::command]
+pub async fn device_image(
+    core: Core<'_>,
+    images: Images<'_>,
+    device_id: String,
+) -> Result<Option<DeviceImage>, TuxError> {
+    images
+        .device_image(core.provider.as_ref(), &device_id)
+        .await
+}
+
+#[tauri::command]
+pub async fn image_prefs(images: Images<'_>) -> Result<ImagePrefs, TuxError> {
+    Ok(images.prefs())
+}
+
+#[tauri::command]
+pub async fn set_image_prefs(images: Images<'_>, enabled: bool) -> Result<ImagePrefs, TuxError> {
+    images.set_prefs(enabled)
 }

@@ -809,6 +809,15 @@ impl DeviceProvider for OpenRazerProvider {
         self.shared.write(&c, change).await
     }
 
+    async fn device_image_url(&self, id: &str) -> TuxResult<Option<String>> {
+        let c = self.shared.cached(id).await?;
+        let url: Option<String> = self
+            .shared
+            .read_opt(&c.path(), &c.intro, IFACE_MISC, "getDeviceImage")
+            .await;
+        Ok(url.map(|u| u.trim().to_owned()).filter(|u| !u.is_empty()))
+    }
+
     fn events(&self) -> BoxStream<'static, DeviceEvent> {
         let rx = self.shared.tx.subscribe();
         if !self.shared.watcher_started.load(Ordering::Acquire) {

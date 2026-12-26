@@ -2,11 +2,19 @@
 import { useId, useState, type CSSProperties } from "react";
 import type { Binding } from "../../bindings/Binding";
 import type { RemapInput } from "../../bindings/RemapInput";
-import { MOUSE_VIEWBOX, layoutCallouts, type CalloutLayout } from "../../lib/mouseLayout";
+import {
+  MOUSE_VIEWBOX,
+  layoutCallouts,
+  photoCalibrationFor,
+  type CalloutLayout,
+  type PhotoCalibration,
+} from "../../lib/mouseLayout";
 import { actionSummary } from "../../lib/remap";
+import { useDeviceImage } from "../../store/deviceImages";
 import { MouseShapes } from "../art/DeviceArt";
 
 interface Props {
+  deviceId: string;
   inputs: readonly RemapInput[];
   bindings: readonly Binding[];
   /** Inputs whose binding differs from the saved profile. */
@@ -21,12 +29,23 @@ const ROW = 88;
 /** Width of the diagram's center column, in px (matches `--diagram-w`). */
 const DIAGRAM_W = 240;
 
+/** A product photo with its calibrated button positions. */
+interface Photo {
+  src: string;
+  calibration: PhotoCalibration;
+}
+
 /**
- * Mouse buttons: callouts around a generic mouse outline, one per input the
- * backend reports. Inputs with a known spot get a leader line to it.
+ * Mouse buttons: callouts around the mouse, one per input the backend
+ * reports. Inputs with a known spot get a leader line to it. The mouse is the
+ * product photo when the user enabled images and that photo is calibrated
+ * (`PHOTO_CALIBRATIONS`), otherwise the generic outline.
  */
 export function MouseInputList(props: Props) {
-  const layout = layoutCallouts(props.inputs);
+  const { image } = useDeviceImage(props.deviceId);
+  const calibration = image?.src ? photoCalibrationFor(image.url, props.inputs) : null;
+  const photo = image?.src && calibration ? { src: image.src, calibration } : null;
+  const layout = layoutCallouts(props.inputs, 3, photo?.calibration.spots);
   const [hovered, setHovered] = useState<string | null>(null);
   const bound = new Set(props.bindings.map((b) => b.input));
   const style = {
@@ -36,7 +55,7 @@ export function MouseInputList(props: Props) {
   } as CSSProperties;
   return (
     <div className="mouse-diagram" style={style}>
-      <MouseDiagramArt layout={layout} bound={bound} hovered={hovered} />
+      <MouseDiagramArt layout={layout} bound={bound} hovered={hovered} photo={photo} />
       <ul className="input-list callout-list" aria-label="Buttons">
         {layout.callouts.map((c) => {
           const count = c.side === "left" ? layout.left : layout.right;
@@ -62,28 +81,37 @@ export function MouseInputList(props: Props) {
   );
 }
 
-/** The outline plus leader lines from each anchored input to its callout. */
+/** The mouse plus leader lines from each anchored input to its callout. */
 function MouseDiagramArt({
   layout,
   bound,
   hovered,
+  photo,
 }: {
   layout: CalloutLayout;
   bound: ReadonlySet<string>;
   hovered: string | null;
+  photo: Photo | null;
 }) {
+  // The region drawn, in the art's own units (outline units or image px).
+  const view = photo?.calibration.view ?? {
+    x: 0,
+    y: 0,
+    width: MOUSE_VIEWBOX.width,
+    height: MOUSE_VIEWBOX.height,
+  };
   const height = layout.rows * ROW;
   const pad = 14;
-  const scale = Math.min(
-    (height - 2 * pad) / MOUSE_VIEWBOX.height,
-    (DIAGRAM_W - 2 * 34) / MOUSE_VIEWBOX.width,
-  );
-  const w = MOUSE_VIEWBOX.width * scale;
-  const ox = (DIAGRAM_W - w) / 2;
-  const oy = (height - MOUSE_VIEWBOX.height * scale) / 2;
+  const scale = Math.min((height - 2 * pad) / view.height, (DIAGRAM_W - 2 * 34) / view.width);
+  const w = view.width * scale;
+  const ox = (DIAGRAM_W - w) / 2 - view.x * scale;
+  const oy = (height - view.height * scale) / 2 - view.y * scale;
+  // Leader knees sit just outside the drawn region.
+  const left = ox + view.x * scale;
+  const right = left + w;
   return (
     <svg
-      className="mouse-diagram-art device-art"
+      className={`mouse-diagram-art device-art${photo ? " has-photo" : ""}`}
       viewBox={`0 0 ${DIAGRAM_W} ${height}`}
       width={DIAGRAM_W}
       height={height}
@@ -94,7 +122,16 @@ function MouseDiagramArt({
       focusable="false"
     >
       <g transform={`translate(${ox} ${oy}) scale(${scale})`}>
-        <MouseShapes />
+        {photo ? (
+          <image
+            className="mouse-diagram-photo"
+            href={photo.src}
+            width={photo.calibration.width}
+            height={photo.calibration.height}
+          />
+        ) : (
+          <MouseShapes />
+        )}
       </g>
       {layout.callouts.map((c) => {
         if (!c.anchor) return null;
@@ -102,7 +139,7 @@ function MouseDiagramArt({
         const rowY = ((layout.rows - count) / 2 + c.slot + 0.5) * ROW;
         const ax = ox + c.anchor.x * scale;
         const ay = oy + c.anchor.y * scale;
-        const knee = c.side === "left" ? ox - 8 : ox + w + 8;
+        const knee = c.side === "left" ? left - 8 : right + 8;
         const edge = c.side === "left" ? 0 : DIAGRAM_W;
         const cls = [
           "leader",

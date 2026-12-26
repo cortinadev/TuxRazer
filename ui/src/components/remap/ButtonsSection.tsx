@@ -358,6 +358,7 @@ export function ButtonsSection({
         ) : (
           <>
             <List
+              deviceId={device.id}
               inputs={inputs}
               bindings={draft.bindings}
               changed={changed}
