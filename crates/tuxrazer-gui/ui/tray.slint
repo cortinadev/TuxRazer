@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Tray icon (src-tauri/src/tray.rs): created only when a StatusNotifier
+// host is running; see src/lifecycle.rs.
+
+export component TuxTray inherits SystemTrayIcon {
+    icon: @image-url("../../../src-tauri/icons/64x64.png");
+    tooltip: "TuxRazer";
+    title: "TuxRazer";
+    callback toggle();
+    callback quit();
+    clicked => { root.toggle(); }
+    Menu {
+        MenuItem { title: "Show/Hide"; activated => { root.toggle(); } }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}

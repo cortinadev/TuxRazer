@@ -134,6 +134,9 @@ pub struct AppState {
     pub simulated: bool,
     /// Decoded photos by device id; `None` = looked up, none available.
     pub photos: HashMap<String, Option<Photo>>,
+    pub profiles: crate::profiles::ProfilesState,
+    pub diag: crate::diagnostics::DiagState,
+    pub images: crate::image_prompt::ImagesUi,
     load_generation: u64,
 }
 

@@ -119,12 +119,12 @@ fn window_over_mock_provider() {
     });
     assert_eq!(ui.get_daemon().tone, "on");
 
-    // Placeholder sections.
+    // Other sections (their flows are in smoke_pages.rs).
     click(&ui, "Profiles");
     render_now();
     assert_eq!(ui.get_page().kind, "profiles");
     assert!(
-        ElementHandle::find_by_accessible_label(&ui, "Profiles: coming in the native UI")
+        ElementHandle::find_by_accessible_label(&ui, "Save current settings as profile")
             .next()
             .is_some()
     );

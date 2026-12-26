@@ -25,6 +25,7 @@ pub struct Controller {
     rt: tokio::runtime::Handle,
     notify: Mutex<Option<Notifier>>,
     render_pending: AtomicBool,
+    diag_runner: Mutex<crate::diagnostics::DiagRunner>,
 }
 
 impl Controller {
@@ -41,7 +42,32 @@ impl Controller {
             rt,
             notify: Mutex::new(None),
             render_pending: AtomicBool::new(false),
+            diag_runner: Mutex::new(crate::diagnostics::default_runner()),
         })
+    }
+
+    pub(crate) fn core(&self) -> &Arc<AppCore> {
+        &self.core
+    }
+
+    pub(crate) fn images(&self) -> &Arc<ImageService> {
+        &self.images
+    }
+
+    pub(crate) fn rt(&self) -> &tokio::runtime::Handle {
+        &self.rt
+    }
+
+    /// Replaces `tuxrazer_diag::run` (tests).
+    pub fn set_diagnostics_runner(&self, runner: crate::diagnostics::DiagRunner) {
+        *self.diag_runner.lock().unwrap_or_else(|e| e.into_inner()) = runner;
+    }
+
+    pub(crate) fn diagnostics_runner(&self) -> crate::diagnostics::DiagRunner {
+        self.diag_runner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
 
     pub fn set_notifier(&self, n: Notifier) {
@@ -52,7 +78,7 @@ impl Controller {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn request_render(&self) {
+    pub(crate) fn request_render(&self) {
         if !self.render_pending.swap(true, Ordering::AcqRel)
             && let Some(n) = &*self.notify.lock().unwrap_or_else(|e| e.into_inner())
         {
@@ -84,6 +110,7 @@ impl Controller {
             sink,
             tuxrazer_app::POLL_INTERVAL,
         ));
+        crate::pages::start(self);
         self.reload();
     }
 
@@ -145,23 +172,30 @@ impl Controller {
         self.request_render();
     }
 
-    /// Loads the photo only if the user opted in and it is cached or can be
+    /// Notes whether the device has an image URL (no network), then loads
+    /// the photo only if the user opted in and it is cached or can be
     /// fetched through the existing allow-listed path.
     pub async fn load_photo(&self, id: &str) {
-        if !self.images.prefs().enabled {
-            self.state().set_photo(id, None);
-            return;
-        }
-        let bytes = match self
+        let generation = self.state().images.generation;
+        let url = match self
             .images
-            .device_image_bytes(self.core.provider.as_ref(), id)
+            .device_image_url(self.core.provider.as_ref(), id)
             .await
         {
-            Ok(b) => b,
+            Ok(u) => u,
             Err(e) => {
                 tracing::debug!("No product image for {id}: {}", e.message);
                 None
             }
+        };
+        self.state()
+            .images
+            .has_url
+            .insert(id.to_owned(), url.is_some());
+        self.request_render();
+        let bytes = match url {
+            Some(url) if self.images.prefs().enabled => self.images.load_bytes(&url).await,
+            _ => None,
         };
         let photo = match bytes {
             Some((format, bytes)) => {
@@ -172,7 +206,12 @@ impl Controller {
             }
             None => None,
         };
-        self.state().set_photo(id, photo);
+        let mut s = self.state();
+        // The preference changed meanwhile: a newer lookup is on its way.
+        if s.images.generation == generation {
+            s.set_photo(id, photo);
+        }
+        drop(s);
         self.request_render();
     }
 
@@ -205,8 +244,10 @@ impl Controller {
 
     // ------------------------------------------------ UI-thread entry points
 
-    pub fn navigate(&self, view: i32) {
-        self.state().set_view(View::from_index(view));
+    pub fn navigate(self: &Arc<Self>, view: i32) {
+        let view = View::from_index(view);
+        self.state().set_view(view);
+        crate::pages::entered(self, view);
     }
 
     pub fn select_device(self: &Arc<Self>, id: &str) {
@@ -376,6 +417,7 @@ pub struct Renderer {
     ui: slint::Weak<AppWindow>,
     last: RefCell<Option<ViewData>>,
     last_photo: RefCell<Option<String>>,
+    pages: crate::pages::PagesRenderer,
     devices: Rc<VecModel<DeviceRow>>,
     children: Rc<VecModel<ChildLink>>,
     tabs: Rc<VecModel<TabItem>>,
@@ -384,7 +426,7 @@ pub struct Renderer {
 }
 
 /// Updates a model in place so unchanged rows keep their elements (and focus).
-fn sync_rows<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: &[T]) {
+pub(crate) fn sync_rows<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: &[T]) {
     for (i, r) in rows.iter().enumerate() {
         if i < model.row_count() {
             if model.row_data(i).as_ref() != Some(r) {
@@ -405,15 +447,16 @@ impl Renderer {
         let Some(ui) = self.ui.upgrade() else {
             return;
         };
-        let (v, photo) = {
+        let (v, photo, pages) = {
             let s = self.ctrl.state();
             let v = view::build(&s);
             let photo = v
                 .photo_id
                 .as_ref()
                 .and_then(|id| s.photos.get(id).cloned().flatten());
-            (v, photo)
+            (v, photo, crate::pages::build(&s))
         };
+        self.pages.apply(&ui, pages);
         let mut last = self.last.borrow_mut();
         let old = last.take().unwrap_or_default();
         macro_rules! set {
@@ -470,6 +513,7 @@ pub fn attach(ui: &AppWindow, ctrl: &Arc<Controller>, threaded: bool) -> Rc<Rend
         ui: ui.as_weak(),
         last: RefCell::new(None),
         last_photo: RefCell::new(None),
+        pages: crate::pages::PagesRenderer::default(),
         devices: Rc::new(VecModel::default()),
         children: Rc::new(VecModel::default()),
         tabs: Rc::new(VecModel::default()),
@@ -481,6 +525,7 @@ pub fn attach(ui: &AppWindow, ctrl: &Arc<Controller>, threaded: bool) -> Rc<Rend
     ui.set_tabs(ModelRc::from(r.tabs.clone()));
     ui.set_dpi_stages(ModelRc::from(r.stages.clone()));
     ui.set_poll_options(ModelRc::from(r.poll_options.clone()));
+    r.pages.attach(ui, ctrl);
     RENDERER.with(|slot| *slot.borrow_mut() = Some(r.clone()));
 
     if threaded {

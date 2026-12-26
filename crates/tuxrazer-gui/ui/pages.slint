@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// View models and callbacks of the Profiles and Diagnostics views and the
+// product-image prompt, filled from Rust (src/pages.rs).
+
+export struct ProfilesPageView {
+    // Waiting for the first list.
+    loading: bool,
+    error: string,
+    empty: bool,
+    has-connected: bool,
+    save-device-index: int,
+    save-name: string,
+    save-busy: bool,
+    can-save: bool,
+    save-error: string,
+    saved: string,
+}
+
+export struct ProfileRow {
+    id: string,
+    name: string,
+    meta: string,
+    busy: bool,
+    error: string,
+    renaming: bool,
+    rename-text: string,
+    can-rename: bool,
+    target-index: int,
+    confirm-delete: bool,
+    has-report: bool,
+    report-title: string,
+    report-failed: bool,
+    applied: string,
+    applied-count: int,
+    unchanged: string,
+    unchanged-count: int,
+    failed: string,
+    failed-count: int,
+}
+
+export struct DiagPageView {
+    running: bool,
+    has-report: bool,
+    error: string,
+    backend: string,
+    distro: string,
+    generated: string,
+    summary: string,
+    images-known: bool,
+    images-enabled: bool,
+    images-error: bool,
+}
+
+export struct DiagRow {
+    id: string,
+    // "pass", "warn", "fail" or "skipped"
+    status: string,
+    status-label: string,
+    title: string,
+    detail: string,
+    has-fix: bool,
+    fix-summary: string,
+    requires-root: bool,
+    // Commands, one per line; shown and copied, never run.
+    script: string,
+    copied: bool,
+}
+
+export struct ImagePromptView {
+    shown: bool,
+    busy: bool,
+    text: string,
+}
+
+export global Pages {
+    in property <ProfilesPageView> profiles;
+    in property <[ProfileRow]> profile-rows;
+    // Connected devices, for the device pickers.
+    in property <[string]> device-names;
+    in property <DiagPageView> diag;
+    in property <[DiagRow]> diag-rows;
+    in property <ImagePromptView> image-prompt;
+
+    callback save-device(int);
+    callback save-name(string);
+    callback save();
+    callback target(string, int);
+    callback apply(string);
+    callback rename-start(string);
+    callback rename-edit(string, string);
+    callback rename-save(string);
+    callback rename-cancel(string);
+    callback delete-ask(string);
+    callback delete-cancel(string);
+    callback delete-confirm(string);
+    callback diag-run();
+    callback diag-copied(string);
+    callback images-set(bool);
+    callback image-prompt-choose(bool);
+}

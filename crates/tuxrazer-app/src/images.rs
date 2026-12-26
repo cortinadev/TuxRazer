@@ -298,7 +298,9 @@ impl ImageService {
         }
     }
 
-    async fn device_image_url(
+    /// The device's image URL if the backend reports an allowed one. Makes
+    /// no network request.
+    pub async fn device_image_url(
         &self,
         provider: &dyn DeviceProvider,
         device_id: &str,

@@ -31,6 +31,8 @@ struct Inner {
     /// reported. Like OpenRazer, a write to `main` repaints every LED but the
     /// "daemon" keeps reporting the other zones' previous effects.
     actual: HashMap<DeviceId, Vec<ZoneState>>,
+    /// Product image URLs set by tests; none by default.
+    image_urls: HashMap<DeviceId, String>,
 }
 
 /// Mock backend. Cloning shares the same state.
@@ -60,6 +62,7 @@ impl MockProvider {
                 seen: devices.iter().map(|d| d.device.id.clone()).collect(),
                 devices,
                 actual: HashMap::new(),
+                image_urls: HashMap::new(),
             })),
             tx,
         }
@@ -108,6 +111,15 @@ impl MockProvider {
             g.devices.push(dev);
         }
         self.emit(DeviceEvent::Added { device });
+    }
+
+    /// Test hook: the product image URL the "daemon" reports for a device.
+    pub fn set_image_url(&self, id: &str, url: Option<&str>) {
+        let mut g = self.lock();
+        match url {
+            Some(u) => g.image_urls.insert(id.into(), u.into()),
+            None => g.image_urls.remove(id),
+        };
     }
 
     /// Test hook: simulate the daemon going away or coming back.
@@ -265,6 +277,11 @@ impl DeviceProvider for MockProvider {
 
     async fn device_state(&self, id: &str) -> TuxResult<DeviceState> {
         self.with_device(id, |d| Ok(d.state.clone()))
+    }
+
+    async fn device_image_url(&self, id: &str) -> TuxResult<Option<String>> {
+        self.with_device(id, |_| Ok(()))?;
+        Ok(self.lock().image_urls.get(id).cloned())
     }
 
     async fn apply(&self, id: &str, change: &SettingChange) -> TuxResult<()> {
