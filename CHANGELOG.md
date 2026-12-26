@@ -14,6 +14,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Cobra HyperSpeed DPI button remapping as **DPI click** and **DPI hold** (with TuxRazer's patched OpenRazer driver): TuxRazer switches the mouse to driver mode only while a profile uses the button, restores normal mode on stop or delete, sets it again when the mouse reappears, and cycles DPI stages itself on a short press while DPI click is unassigned. The docked keys were checked by hand with input-remapper; TuxRazer's own handling awaits hardware validation, and the wired Cobra is untested.
 - A **Re-apply** banner when the applied remap preset no longer matches the device's input nodes (for example after a driver update).
 - A Hyprland shortcuts helper with two formats, Lua (`hyprland.lua`, the default) and classic `hyprland.conf`. Layout-dependent keys are suggested as `code:<evdev+8>` and AltGr is never suggested as a modifier. TuxRazer does not write config files.
+- Optional product images, **off by default**: when you allow it (a one-time prompt, or Diagnostics → Product images), TuxRazer downloads each device's official image once from the address the OpenRazer daemon reports (only `dl.razerzone.com` or `assets.razerzone.com`) and caches it locally. The photo replaces the line art in the device header, and in the Buttons diagram for calibrated images (Cobra HyperSpeed). No images are bundled.
 
 ### Changed
 
