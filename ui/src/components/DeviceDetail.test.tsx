@@ -73,6 +73,8 @@ describe("capability-driven rendering", () => {
       vidPid: null,
       firmware: null,
       backend: "mock",
+      connection: "unknown",
+      parentId: null,
       capabilities: {
         dpi: null,
         pollRates: [],

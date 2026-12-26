@@ -79,6 +79,8 @@ function seedDevices(): Device[] {
       vidPid: { vid: 0x1532, pid: 0x026b },
       firmware: "v1.0 (mock)",
       backend: "mock",
+      connection: "wired",
+      parentId: null,
       capabilities: {
         dpi: null,
         pollRates: [125, 250, 500, 1000, 2000, 4000, 8000],
@@ -114,6 +116,8 @@ function seedDevices(): Device[] {
       vidPid: { vid: 0x1532, pid: 0x00a4 },
       firmware: null,
       backend: "mock",
+      connection: "wired",
+      parentId: null,
       capabilities: {
         dpi: null,
         pollRates: [],
@@ -145,6 +149,8 @@ function seedDevices(): Device[] {
       vidPid: { vid: 0x1532, pid: 0x00db },
       firmware: "v1.2 (mock)",
       backend: "mock",
+      connection: "wireless",
+      parentId: null,
       capabilities: {
         dpi: { min: 100, max: 26000, step: 50, separateXy: true, maxStages: 5 },
         pollRates: [125, 500, 1000],
