@@ -21,7 +21,7 @@ where
     assert_camel_keys(&json, &format!("{v:?}"));
     let back: T = serde_json::from_value(json.clone()).expect("deserialize");
     assert_eq!(&back, v, "round-trip changed the value; json = {json}");
-    // Also through a string (what Tauri actually does).
+    // Also through a string (as written to disk).
     let s = serde_json::to_string(v).unwrap();
     let back2: T = serde_json::from_str(&s).unwrap();
     assert_eq!(&back2, v);
@@ -484,7 +484,6 @@ fn nan_brightness_does_not_survive_json() {
 
 #[test]
 fn ipc_constants() {
-    assert_eq!(ipc::DEVICE_EVENT, "tuxrazer://device-event");
     assert_eq!(ipc::PROVIDER_ENV, "TUXRAZER_PROVIDER");
 }
 

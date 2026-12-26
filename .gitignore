@@ -1,12 +1,6 @@
 # Rust
 /target/
 **/target/
-# Node / frontend
-node_modules/
-ui/dist/
-*.tsbuildinfo
-# Tauri
-src-tauri/gen/schemas/
 # Editors / OS
 .vscode/
 .idea/

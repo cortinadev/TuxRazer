@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Window and app lifecycle: app id, single instance over the session bus,
-//! optional tray (src-tauri/src/tray.rs semantics) and close behaviour.
+//! optional tray and close behaviour.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

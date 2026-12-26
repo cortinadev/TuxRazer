@@ -16,7 +16,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use ts_rs::TS;
 
 /// Version of `lighting.json`. Bump and add a migration on breaking changes.
 pub const LIGHTING_PREFS_SCHEMA_VERSION: u32 = 1;
@@ -45,9 +44,8 @@ pub fn zones_covered_by_main(caps: &Capabilities) -> Vec<LightingZone> {
 }
 
 /// How one zone covered by All LEDs behaves.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct ZoneOverride {
     pub zone: LightingZone,
     /// True: the zone shows whatever All LEDs shows. False: it keeps
@@ -60,9 +58,8 @@ pub struct ZoneOverride {
 }
 
 /// A device's lighting overrides. Zones not listed follow All LEDs.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[ts(export)]
 pub struct DeviceLightingPrefs {
     pub zones: Vec<ZoneOverride>,
 }

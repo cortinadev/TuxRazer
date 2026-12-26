@@ -6,11 +6,12 @@ TuxRazer is pre-release. Status below reflects the repository, not a promise of 
 
 | Milestone | Status |
 |---|---|
-| Data contract: core types, provider trait, IPC, ts-rs bindings | Done |
+| Data contract: core types, provider trait | Done |
 | Vertical slice: OpenRazer and mock providers, Tauri app, devices/profiles UI (DPI, polling, lighting, battery/power, diff-apply profiles) | Done |
 | OpenRazer diagnostics with per-distro, non-executed fix commands | Done |
-| CI (fmt, clippy, tests, UI lint/typecheck/test/build, bindings drift, bundles, Arch, cargo-deny advisory) | Done |
-| Packaging: Arch PKGBUILD, deb/AppImage CI bundles, desktop file and metainfo | Done |
+| CI (fmt, clippy, tests, Arch tests and package, cargo-deny advisory) | Done |
+| Packaging: Arch PKGBUILD, desktop file and metainfo | Done |
+| Native Slint UI replaces Tauri and React; binary `tuxrazer` | Done |
 | QA round 1 and its fixes (PRs #5, #6, #7): contract, provider, fake D-Bus daemon, UI and app-core tests | Done |
 | Partial physical validation: Huntsman V2 TKL and Mouse Dock Pro, reads and a few reversible writes, daemon restart (see [compatibility](compatibility.md)) | Done |
 | Remaining physical validation: remapping, power settings and profiles on the Cobra, USB unplug/replug, the Cobra dongle | In progress |
@@ -44,6 +45,7 @@ TuxRazer is pre-release. Status below reflects the repository, not a promise of 
 - **Hotplug:** covered by the mock, a fake D-Bus daemon and a real daemon restart; physical USB plug/unplug is not tested.
 - **Sleeping wireless devices:** reads can time out; behaviour on real wireless hardware is untested.
 - **Fedora and openSUSE builds** are not covered by CI.
+- **No .deb or AppImage.** They were produced by the Tauri bundler, which went with the Tauri app. Only the Arch PKGBUILD is built now; a `cargo-deb` package or an AppImage script would bring them back.
 
 ## Post-MVP
 

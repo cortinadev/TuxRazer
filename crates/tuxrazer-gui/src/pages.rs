@@ -84,7 +84,7 @@ fn apply_profile(ctrl: &Arc<Controller>, profile_id: &str) {
             .entry(&device_id)
             .map(|e| display_name(&e.device.name))
             .unwrap_or_else(|| device_id.clone());
-        // As the Tauri command does: the re-read state goes out as an event.
+        // The re-read state goes out as an event.
         let mut fx = vec![];
         let result = result.map(|(report, state)| {
             if let Some(state) = state {

@@ -1,6 +1,6 @@
 # TuxRazer
 
-An open-source Linux desktop app for configuring Razer peripherals through the [OpenRazer](https://github.com/openrazer/openrazer) daemon. Built with Tauri 2, React/TypeScript and Rust (zbus).
+An open-source Linux desktop app for configuring Razer peripherals through the [OpenRazer](https://github.com/openrazer/openrazer) daemon. Built with Rust, Slint and zbus.
 
 > **Status: pre-release / early development. There is no stable release yet.**
 > Physical validation is partial: a Huntsman V2 TKL, a Mouse Dock Pro and a Cobra HyperSpeed (wired, and docked with a patched OpenRazer). Button remapping is untested on hardware. See [`docs/compatibility.md`](docs/compatibility.md).
@@ -43,20 +43,17 @@ Real app on the OpenRazer backend with a physical Huntsman V2 TKL (taken before 
 ## Quick start (from source, Arch/CachyOS)
 
 ```sh
-sudo pacman -S --needed base-devel webkit2gtk-4.1 libappindicator-gtk3 librsvg openssl curl wget file xdotool rust nodejs pnpm
+sudo pacman -S --needed base-devel rust fontconfig freetype2 libxkbcommon wayland libglvnd
 sudo pacman -S --needed openrazer-daemon openrazer-driver-dkms   # device backend
 sudo gpasswd -a $USER openrazer                                  # then log out and back in
-cargo install tauri-cli --version '^2' --locked
-pnpm -C ui install
-cargo tauri dev
+cargo run --release -p tuxrazer-gui
 ```
 
 Full instructions, other distros and troubleshooting: [`docs/install.md`](docs/install.md).
 
 ### Mock demo (no hardware, no OpenRazer)
 
-- Desktop app with fake devices: `TUXRAZER_PROVIDER=mock cargo tauri dev`
-- UI only, in a browser: `pnpm -C ui dev`, then open `http://localhost:1420/?mock=1` (the in-memory mock is also used automatically outside the Tauri webview).
+- Desktop app with fake devices: `TUXRAZER_PROVIDER=mock cargo run -p tuxrazer-gui`
 
 Mock devices are fixtures, not evidence that real hardware works.
 
@@ -84,7 +81,7 @@ Mock devices are fixtures, not evidence that real hardware works.
 
 - No telemetry. No network access unless you turn on product images (off by default): then TuxRazer downloads each device's official image once from Razer's servers, at the address the OpenRazer daemon reports, and keeps it on your computer. See [`docs/architecture.md`](docs/architecture.md#product-images).
 - The app never runs as root and never executes privileged commands. Remapping is done by input-remapper's root service; see its [security hardening](docs/remapping.md#security-hardening-recommended). Diagnostics fix commands are text for you to review and run yourself.
-- IPC inputs are validated against device capabilities; the webview runs under a strict CSP with minimal Tauri capabilities. Details in [`docs/architecture.md`](docs/architecture.md#security-model).
+- Inputs are validated against device capabilities. Details in [`docs/architecture.md`](docs/architecture.md#security-model).
 
 ## License
 
