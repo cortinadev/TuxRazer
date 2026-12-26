@@ -5,6 +5,8 @@ import type { ApplyStatus } from "./useApply";
 
 interface Props {
   title: string;
+  /** Short explanation shown under the title (and used as the region's description). */
+  hint?: string;
   icon?: ReactNode;
   children: ReactNode;
   /** Omit for read-only cards (no Apply/Revert footer). */
@@ -18,10 +20,15 @@ interface Props {
   className?: string;
 }
 
-export function SettingCard({ title, icon, children, editable, className }: Props) {
+export function SettingCard({ title, hint, icon, children, editable, className }: Props) {
   const headingId = useId();
+  const hintId = useId();
   return (
-    <section className={`card ${className ?? ""}`} aria-labelledby={headingId}>
+    <section
+      className={`card ${className ?? ""}`}
+      aria-labelledby={headingId}
+      aria-describedby={hint ? hintId : undefined}
+    >
       <header className="card-header">
         {icon}
         <h2 id={headingId} className="h3">
@@ -29,6 +36,11 @@ export function SettingCard({ title, icon, children, editable, className }: Prop
         </h2>
         {editable && <StatusBadge dirty={editable.dirty} status={editable.status} />}
       </header>
+      {hint && (
+        <p id={hintId} className="card-hint muted small">
+          {hint}
+        </p>
+      )}
       <div className="card-body">{children}</div>
       {editable && (
         <footer className="card-footer">

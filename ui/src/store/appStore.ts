@@ -8,6 +8,8 @@ import type { Device } from "../bindings/Device";
 import type { DeviceEvent } from "../bindings/DeviceEvent";
 import type { DeviceState } from "../bindings/DeviceState";
 import type { SettingChange } from "../bindings/SettingChange";
+import type { ZoneState } from "../bindings/ZoneState";
+import { zonesCoveredByMain } from "../lib/capabilities";
 
 export type View = "devices" | "profiles" | "diagnostics";
 
@@ -18,6 +20,13 @@ export interface DeviceEntry {
   state: DeviceState | null;
   stateError: TuxApiError | null;
   loadingState: boolean;
+  /**
+   * Zones repainted by a write to `main` ("All LEDs") whose reported state may
+   * be outdated: the daemon caches per-zone state, so it keeps reporting the
+   * zone's previous effect. Each entry is the reported state at that moment;
+   * the mark clears when the zone is applied or the reported value changes.
+   */
+  staleZones: ZoneState[];
 }
 
 export interface AppState {
@@ -131,6 +140,7 @@ export class AppStore {
           state: prev?.state ?? null,
           stateError: null,
           loadingState: true,
+          staleZones: prev?.staleZones ?? [],
         };
       });
       const selectedId =
@@ -159,6 +169,7 @@ export class AppStore {
         state,
         stateError: null,
         loadingState: false,
+        staleZones: pruneStale(e.staleZones, state),
       }));
       return state;
     } catch (err) {
@@ -178,7 +189,11 @@ export class AppStore {
       const state = await this.api.applySetting(id, change);
       // Connection state is owned by events and list refreshes: a write that
       // resolves after the device was removed must not resurrect it.
-      this.updateEntry(id, (e) => (e.connected ? { ...e, state, stateError: null } : e));
+      this.updateEntry(id, (e) =>
+        e.connected
+          ? { ...e, state, stateError: null, staleZones: staleAfterApply(e, change, state) }
+          : e,
+      );
       return state;
     } catch (err) {
       const e = toTuxError(err);
@@ -207,7 +222,14 @@ export class AppStore {
               )
             : [
                 ...s.devices,
-                { device, connected: true, state: null, stateError: null, loadingState: true },
+                {
+                  device,
+                  connected: true,
+                  state: null,
+                  stateError: null,
+                  loadingState: true,
+                  staleZones: [],
+                },
               ];
           return { devices, selectedId: s.selectedId ?? device.id };
         });
@@ -218,7 +240,12 @@ export class AppStore {
         this.updateEntry(event.id, (e) => ({ ...e, connected: false }));
         return;
       case "stateChanged":
-        this.updateEntry(event.id, (e) => ({ ...e, state: event.state, stateError: null }));
+        this.updateEntry(event.id, (e) => ({
+          ...e,
+          state: event.state,
+          stateError: null,
+          staleZones: pruneStale(e.staleZones, event.state),
+        }));
         return;
       case "backendDown":
         this.set({ backendDown: true, backend: event.status });
@@ -229,4 +256,36 @@ export class AppStore {
         return;
     }
   };
+}
+
+const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function reportedZone(state: DeviceState, zone: ZoneState["zone"]): ZoneState {
+  return state.lighting.find((z) => z.zone === zone) ?? { zone, brightness: null, effect: null };
+}
+
+/** Keeps only the stale marks whose zone still reports the value it had when marked. */
+function pruneStale(stale: ZoneState[], state: DeviceState): ZoneState[] {
+  if (stale.length === 0) return stale;
+  return stale.filter((m) => sameJson(reportedZone(state, m.zone), m));
+}
+
+/** Stale marks after a successful write of `change` that produced `state`. */
+function staleAfterApply(entry: DeviceEntry, change: SettingChange, state: DeviceState) {
+  if (change.kind !== "effect" && change.kind !== "brightness") {
+    return pruneStale(entry.staleZones, state);
+  }
+  // Applying a zone directly makes its reported state trustworthy again.
+  const kept = pruneStale(
+    entry.staleZones.filter((m) => m.zone !== change.zone),
+    state,
+  );
+  if (change.zone !== "main") return kept;
+  // A write to "All LEDs" repaints every other zone without updating what the
+  // daemon reports for them. No extra writes: just flag them.
+  const covered = zonesCoveredByMain(entry.device.capabilities);
+  return [
+    ...kept.filter((m) => !covered.includes(m.zone)),
+    ...covered.map((zone) => reportedZone(state, zone)),
+  ];
 }

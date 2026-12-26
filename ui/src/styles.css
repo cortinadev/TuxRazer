@@ -389,6 +389,15 @@ pre {
 .card-header h2 {
   flex: 1;
 }
+.card-hint {
+  padding: 4px 16px 0;
+}
+.zone-note {
+  padding: 8px 10px;
+  border-left: 3px solid var(--border);
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+}
 .card-body {
   display: grid;
   gap: 14px;

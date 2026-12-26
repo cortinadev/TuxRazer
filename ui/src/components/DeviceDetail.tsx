@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { KIND_LABELS, formatVidPid } from "../lib/format";
-import { hasAnyFeature, usableZones } from "../lib/capabilities";
+import { hasAnyFeature, usableZones, zonesCoveredByMain } from "../lib/capabilities";
 import type { DeviceEntry } from "../store/appStore";
 import { useStore } from "../store/context";
 import { BatteryCard } from "./cards/BatteryCard";
@@ -16,6 +16,7 @@ export function DeviceDetail({ entry }: { entry: DeviceEntry }) {
   const { device, state, stateError, connected } = entry;
   const caps = device.capabilities;
   const vidPid = formatVidPid(device.vidPid);
+  const coveredByMain = zonesCoveredByMain(caps);
 
   let body;
   if (!hasAnyFeature(caps) || (stateError?.kind === "unsupported" && !state)) {
@@ -66,6 +67,8 @@ export function DeviceDetail({ entry }: { entry: DeviceEntry }) {
             deviceId={device.id}
             caps={z}
             state={s?.lighting.find((l) => l.zone === z.zone)}
+            coveredZones={z.zone === "main" ? coveredByMain : undefined}
+            mayBeOutdated={entry.staleZones.some((m) => m.zone === z.zone)}
           />
         ))}
       </div>
