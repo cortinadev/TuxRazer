@@ -362,3 +362,28 @@ fn store_survives_corrupt_and_foreign_files() {
     assert_eq!(newer.1.kind, ErrorKind::Unsupported);
     assert_eq!(store.load("rbroken").unwrap_err().kind, ErrorKind::Invalid);
 }
+
+/// BUG (medium): deleting the applied profile only forgets it. The UI's
+/// delete dialog says "It is applied now, so remapping stops", but
+/// input-remapper keeps injecting the deleted preset until Stop or reboot
+/// (and the Stop button then shows "Running" with no profile).
+#[test]
+#[ignore = "BUG: service.rs delete() does not stop input-remapper's injection of the applied profile"]
+fn deleting_the_applied_profile_stops_remapping() {
+    with_private_bus(|addr| async move {
+        let fake = FakeControl::start(&addr).await;
+        let e = env(&addr, true);
+        let devs = devices();
+        let cobra = find(&devs, COBRA_ID);
+        let p = profile("p1", COBRA_ID, "BTN_SIDE", "KEY_BACK");
+        e.service.save(&p, None).unwrap();
+        e.service.apply(&p, cobra, &devs).await.unwrap();
+        fake.st().calls.clear();
+        e.service.delete("p1").unwrap();
+        assert!(
+            fake.members().contains(&"stop_injecting".to_string()),
+            "calls after delete: {:?}",
+            fake.members()
+        );
+    });
+}
