@@ -5,9 +5,10 @@ pub mod fixtures;
 
 use async_trait::async_trait;
 use futures_core::stream::BoxStream;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::broadcast;
+use tuxrazer_core::lighting::zones_covered_by_main;
 use tuxrazer_core::validate::validate_change;
 use tuxrazer_core::*;
 
@@ -26,6 +27,10 @@ struct Inner {
     devices: Vec<MockDevice>,
     /// Every id ever present, to tell "unplugged" from "never existed".
     seen: BTreeSet<DeviceId>,
+    /// What the LEDs really show, per device, once it differs from what is
+    /// reported. Like OpenRazer, a write to `main` repaints every LED but the
+    /// "daemon" keeps reporting the other zones' previous effects.
+    actual: HashMap<DeviceId, Vec<ZoneState>>,
 }
 
 /// Mock backend. Cloning shares the same state.
@@ -54,6 +59,7 @@ impl MockProvider {
                 available: true,
                 seen: devices.iter().map(|d| d.device.id.clone()).collect(),
                 devices,
+                actual: HashMap::new(),
             })),
             tx,
         }
@@ -98,6 +104,7 @@ impl MockProvider {
             let mut g = self.lock();
             g.devices.retain(|d| d.device.id != device.id);
             g.seen.insert(device.id.clone());
+            g.actual.remove(&device.id);
             g.devices.push(dev);
         }
         self.emit(DeviceEvent::Added { device });
@@ -130,6 +137,19 @@ impl MockProvider {
             }
             None => false,
         }
+    }
+
+    /// Test hook: what the device's LEDs really show, which can differ from
+    /// the reported state after a write to `main` (see `Inner::actual`).
+    pub fn actual_lighting(&self, id: &str) -> Option<Vec<ZoneState>> {
+        let g = self.lock();
+        let d = g.devices.iter().find(|d| d.device.id == id)?;
+        Some(
+            g.actual
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| d.state.lighting.clone()),
+        )
     }
 
     fn with_device<T>(
@@ -195,6 +215,21 @@ fn apply_to_state(state: &mut DeviceState, change: &SettingChange) {
     }
 }
 
+/// The same lighting change aimed at another zone.
+fn with_zone(change: &SettingChange, zone: LightingZone) -> SettingChange {
+    match change {
+        SettingChange::Brightness { value, .. } => SettingChange::Brightness {
+            zone,
+            value: *value,
+        },
+        SettingChange::Effect { effect, .. } => SettingChange::Effect {
+            zone,
+            effect: effect.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
 /// Converts a broadcast receiver into a stream, skipping lagged items.
 pub fn broadcast_stream<T: Clone + Send + 'static>(
     rx: broadcast::Receiver<T>,
@@ -233,11 +268,30 @@ impl DeviceProvider for MockProvider {
     }
 
     async fn apply(&self, id: &str, change: &SettingChange) -> TuxResult<()> {
-        self.with_device(id, |d| {
+        let (lighting_before, covered) = self.with_device(id, |d| {
             validate_change(&d.device.capabilities, change)?;
+            let before = d.state.lighting.clone();
             apply_to_state(&mut d.state, change);
-            Ok(())
-        })
+            Ok((before, zones_covered_by_main(&d.device.capabilities)))
+        })?;
+        let zone = match change {
+            SettingChange::Brightness { zone, .. } | SettingChange::Effect { zone, .. } => *zone,
+            _ => return Ok(()),
+        };
+        let mut g = self.lock();
+        let actual = g.actual.entry(id.to_owned()).or_insert(lighting_before);
+        let mut actual_state = DeviceState {
+            lighting: std::mem::take(actual),
+            ..DeviceState::default()
+        };
+        apply_to_state(&mut actual_state, change);
+        if zone == LightingZone::Main {
+            for z in &covered {
+                apply_to_state(&mut actual_state, &with_zone(change, *z));
+            }
+        }
+        *actual = actual_state.lighting;
+        Ok(())
     }
 
     fn events(&self) -> BoxStream<'static, DeviceEvent> {
@@ -362,6 +416,85 @@ mod tests {
         assert_eq!(e.kind, ErrorKind::Unsupported);
         let e = p.device_state("NOPE").await.unwrap_err();
         assert_eq!(e.kind, ErrorKind::NotFound);
+    }
+
+    #[tokio::test]
+    async fn main_writes_repaint_covered_zones_but_report_stale() {
+        let p = MockProvider::new();
+        let id = fixtures::COBRA_ID;
+        let zone = |l: &[ZoneState], z: LightingZone| l.iter().find(|s| s.zone == z).cloned();
+        let reported_logo = zone(
+            &p.device_state(id).await.unwrap().lighting,
+            LightingZone::Logo,
+        );
+        assert_eq!(
+            p.actual_lighting(id),
+            Some(p.device_state(id).await.unwrap().lighting)
+        );
+
+        let red = Effect::Static { color: RED };
+        p.apply(
+            id,
+            &SettingChange::Effect {
+                zone: LightingZone::Main,
+                effect: red.clone(),
+            },
+        )
+        .await
+        .unwrap();
+        p.apply(
+            id,
+            &SettingChange::Brightness {
+                zone: LightingZone::Main,
+                value: 20.0,
+            },
+        )
+        .await
+        .unwrap();
+        let reported = p.device_state(id).await.unwrap().lighting;
+        let actual = p.actual_lighting(id).unwrap();
+        // The "daemon" still reports the logo's previous state...
+        assert_eq!(zone(&reported, LightingZone::Logo), reported_logo);
+        // ...while the logo really shows the main effect.
+        let logo = zone(&actual, LightingZone::Logo).unwrap();
+        assert_eq!(logo.effect, Some(red.clone()));
+        assert_eq!(logo.brightness, Some(20.0));
+        assert_eq!(
+            zone(&reported, LightingZone::Main),
+            zone(&actual, LightingZone::Main)
+        );
+
+        // Writing the logo directly updates both.
+        let blue = Effect::Static {
+            color: Rgb { r: 0, g: 0, b: 255 },
+        };
+        p.apply(
+            id,
+            &SettingChange::Effect {
+                zone: LightingZone::Logo,
+                effect: blue.clone(),
+            },
+        )
+        .await
+        .unwrap();
+        let reported = p.device_state(id).await.unwrap().lighting;
+        let actual = p.actual_lighting(id).unwrap();
+        assert_eq!(
+            zone(&reported, LightingZone::Logo).unwrap().effect,
+            Some(blue.clone())
+        );
+        assert_eq!(
+            zone(&actual, LightingZone::Logo).unwrap().effect,
+            Some(blue)
+        );
+        assert_eq!(zone(&actual, LightingZone::Main).unwrap().effect, Some(red));
+
+        // Single-zone devices are unaffected; unknown devices have no lighting.
+        assert_eq!(
+            p.actual_lighting(fixtures::DOCK_ID),
+            Some(p.device_state(fixtures::DOCK_ID).await.unwrap().lighting)
+        );
+        assert_eq!(p.actual_lighting("NOPE"), None);
     }
 
     #[tokio::test]
