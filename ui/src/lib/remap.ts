@@ -354,14 +354,14 @@ export function injectionLabel(state: string | null): {
 
 /**
  * Hyprland config syntax: `lua` is `hyprland.lua` with `hl.bind(...)`
- * (Hyprland ≥ 0.53), `conf` the classic `hyprland.conf` with `bind = ...`.
+ *, `conf` the classic `hyprland.conf` with `bind = ...`.
  */
 export type HyprFormat = "lua" | "conf";
 
 export const HYPR_FORMATS: readonly { value: HyprFormat; label: string; file: string }[] = [
   {
     value: "lua",
-    label: "Lua (hyprland.lua, Hyprland ≥ 0.53)",
+    label: "Lua (hyprland.lua)",
     file: "~/.config/hypr/hyprland.lua",
   },
   { value: "conf", label: "Classic (hyprland.conf)", file: "~/.config/hypr/hyprland.conf" },
