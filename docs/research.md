@@ -482,3 +482,27 @@ Additional TuxRazer ideas (our suggestions, not Polychromatic code):
 | 13 | Polling interval for battery and DPI, and backoff behaviour for sleeping wireless devices. | Design, to decide |
 | 14 | `/sys/module/razerkbd/version` availability as a driver-version source. | [U] |
 | 15 | How soon Cobra HyperSpeed support will appear in an OpenRazer release; master versus release timing is not known. | [U] |
+
+---
+
+## Docked mice and remapping research (2026-12-26)
+
+Added after the sections above; where they differ (for example Cobra HyperSpeed through the dock, or remapping needing a new daemon), this section is current.
+
+### Docked mice
+
+- Upstream OpenRazer (v3.12.5 and master) has no docked-mouse support. The open, unreviewed PR [openrazer#2817](https://github.com/openrazer/openrazer/pull/2817) (head `339707e29916284d5c12379f7817c9ec8c0757e9`) adds passthrough: the dock answers a "get paired devices" query (class `0x00`, id `0xBF`, transaction id `0x3F`), exposed as `paired_slots` and `paired_pid` in sysfs, and the daemon creates "<Mouse> (Docked)" devices. It does not cover the Cobra HyperSpeed.
+- A local, unofficial build (master + #2817 + `RazerCobraHyperSpeedDocked`, wireless PID `0x00DB`) was validated: the dock reports `paired_slots 1:1:00db`, the docked mouse appears and DPI, lighting and battery read work, and dock lighting writes work.
+- Regression on master: commit `2fdd8054504094fb6e1d391a6aafbe3368c8b222` makes effect writes abort when the dock does not acknowledge `set_device_mode`, so every Mouse Dock Pro lighting write failed with `ETIMEDOUT`. v3.12.5 ignored that error. The local build fixes it.
+- Risks of #2817: a scan on module load (may stall the mouse for about 10 s), 5 s daemon polling, claiming extra dock interfaces, effect-sync changes for all devices.
+
+### Remapping through input-remapper
+
+Sources: [input-remapper](https://github.com/sezanzeb/input-remapper) (GPL-3.0-or-later) HEAD `19525f917dfcf34918b76cc9a7a026f40a133125` and tag `2.2.1` = `e9a87d13480c3b1dee654b296578a8f4e2cd31d6`; [MacRazer](https://github.com/SorcRR/MacRazer) `31ff7454f3489a2a3f0cf688d559715559d7a9ab`. Read-only source analysis; nothing was run on hardware.
+
+- **API subset (2.2.1, system bus `inputremapper.Control`, path `/inputremapper/Control`):** `hello`, `set_config_dir`, `start_injecting(group, preset)`, `stop_injecting`, `get_state`, `stop_all`, `autoload`, `autoload_single`. TuxRazer uses the first five. `get_groups` and the signals exist only on HEAD. The CLI cannot start a device unprivileged, so TuxRazer uses D-Bus.
+- **Presets:** a JSON array of mappings at `presets/<group name>/<preset>.json`; each has `input_combination` (`type`, `code`, `origin_hash`), `target_uinput` and `output_symbol` (a key name, `A + B`, a macro or `disable`). `config.json` must exist for `set_config_dir`. `origin_hash` is `md5` of the node's capabilities and name; without it, a mouse with two similar nodes is matched arbitrarily.
+- **Why stock gestures do not work:** relative-axis triggers compare each event's value (speed, not distance), can fire several times per hold, and let the held button's click reach applications. Hence the `gesture()` patch.
+- **MacRazer semantics to match:** any non-left/right button; 50 points of net displacement; four directions, dominant axis, ties horizontal; fires once during movement; click on release without a swipe (default: the original button); the cursor keeps moving; another button cancels. Macros and disable are TuxRazer additions.
+- **Security:** the packaged D-Bus policy allows any local user to call every method with no polkit check. `set_config_dir` then allows keystroke injection into another user's session. TuxRazer documents a restrictive drop-in and never installs it.
+- **Packaging (AUR, 2026-12-26):** `input-remapper` 2.2.1-1, `-bin` and `-git`; none in the official Arch repositories.

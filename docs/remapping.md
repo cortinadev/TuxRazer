@@ -1,0 +1,119 @@
+# Button and key remapping
+
+> **Untested on hardware.** The remapping code is covered by automated tests (fake sysfs, a private test bus, golden preset files and the gesture task's unit tests), but it has not yet been run against a real device. Treat everything on this page as unverified behaviour.
+
+## How it works
+
+OpenRazer cannot remap buttons or keys, so TuxRazer uses [input-remapper](https://github.com/sezanzeb/input-remapper) (GPL-3.0-or-later), an external tool you install yourself. input-remapper runs a root service that grabs the device's input nodes and re-emits events through virtual devices. TuxRazer stays unprivileged:
+
+1. It stores its own remap profiles in `$XDG_CONFIG_HOME/tuxrazer/remaps/<id>.json` (usually `~/.config`).
+2. It reads the device's inputs from sysfs, without opening `/dev/input`.
+3. On apply, it compiles the profile into an input-remapper preset, `presets/<device group>/TuxRazer - <profile name>.json` under `~/.config/input-remapper-2/`. It creates `config.json` there if missing and never rewrites an existing one.
+4. It asks the root service, over the system D-Bus (`inputremapper.Control`), to use that directory and start injecting.
+
+Remaps apply **only when you press Save and apply**. TuxRazer adds no autoload entry, so after a reboot or a replug you apply the profile again. **Stop remapping** restores normal behaviour.
+
+## Using it
+
+Open a device's page and find the **Buttons** section. It appears when TuxRazer can find the device's input nodes. Create a profile, edit buttons or keys, then press **Save and apply**.
+
+- **Mice (and docked mice):** mouse buttons only. A docked mouse is remapped through the dock's input device, because that is where its events come from.
+- **Keyboards:** the standard keys (main block, navigation, keypad, common media keys).
+
+## Actions
+
+| Action | What it does |
+|---|---|
+| Key or combination | Send another key, mouse button or shortcut (up to 6 keys, held while the input is held). |
+| Macro | Up to 200 steps: keys or combinations, waits (1 to 10 000 ms) and text (up to 500 characters). |
+| Disabled | The input does nothing. |
+| Gesture | Hold a mouse button and swipe (see below). |
+
+**Text in macros** is expanded into key presses for your keyboard layout, detected from Hyprland or `localectl`. Only `us` and `es` are supported, and only characters that layout can type with a key, Shift or AltGr.
+
+The UI asks for confirmation before remapping the left button and will not let you disable both the left and right buttons.
+
+## Gestures
+
+Gestures work like the gesture button of a Logitech MX Master, following the behaviour of [MacRazer](https://github.com/SorcRR/MacRazer):
+
+- Any mouse button except left and right can be the gesture button.
+- While it is held, the net movement is summed. The first axis to reach the threshold fires its direction **once**. The dominant axis wins and an exact tie counts as horizontal.
+- Release without a swipe runs the **click** action (by default the button's own click).
+- Pressing another key or button of the same device during the hold cancels.
+- The pointer keeps moving. The gesture button's own press never reaches applications, so dragging with it is not possible.
+
+The threshold is in mouse counts (default 50), so it depends on your DPI.
+
+Gestures need the [patched input-remapper](#installing-input-remapper) with the `gesture()` macro. It is not part of upstream input-remapper. Without it, other actions still work.
+
+### Binding gestures in Hyprland
+
+input-remapper can send keys but cannot run commands, so a gesture sends a shortcut and you bind that shortcut in your compositor. New gestures default to Super+Ctrl+arrow. The app suggests `bind =` lines to copy; it never edits your configuration. For the defaults, add to `~/.config/hypr/hyprland.conf` and change the actions as you like:
+
+```ini
+bind = SUPER CTRL, right, workspace, e+1
+bind = SUPER CTRL, left, workspace, e-1
+bind = SUPER CTRL, up, togglespecialworkspace
+bind = SUPER CTRL, down, togglefloating
+```
+
+## Installing input-remapper
+
+For keys, combinations, macros and disabling, a stock input-remapper is enough in principle (TuxRazer targets the 2.2.1 D-Bus methods). For gestures, on Arch and derivatives, build the patched package from [`packaging/input-remapper`](../packaging/input-remapper/README.md):
+
+```sh
+sudo pacman -S --needed base-devel python-dasbus python-pydbus
+cd packaging/input-remapper
+makepkg -s
+sudo pacman -U input-remapper-2.2.1-1.1-any.pkg.tar.zst
+sudo systemctl enable --now input-remapper
+```
+
+The package has the same name as the AUR `input-remapper`, so it replaces it, and a newer AUR release will supersede it (losing gestures). The service has no D-Bus activation, so it must be enabled. Then press **Check again** in the Buttons section.
+
+On other distributions, the Diagnostics page shows the package command. Those packages have no `gesture()`.
+
+## Security hardening (recommended)
+
+input-remapper's packaged D-Bus policy lets **any local user** call its root service. That includes pointing it at a preset directory of their choice, which can inject keystrokes into your session. The risk is low on a single-user PC, but you can close it. The **Diagnostics** page warns about it and prints the commands; TuxRazer never installs the policy. The drop-in it proposes, `/etc/dbus-1/system.d/zz-tuxrazer-input-remapper.conf`, allows only root and you:
+
+```xml
+<busconfig>
+  <policy context="default"><deny send_destination="inputremapper.Control"/></policy>
+  <policy user="root"><allow send_destination="inputremapper.Control"/></policy>
+  <policy user="YOUR_USER"><allow send_destination="inputremapper.Control"/></policy>
+</busconfig>
+```
+
+Replace `YOUR_USER`, then run `sudo systemctl reload dbus`. To check it, run this as another user; it should be denied:
+
+```sh
+busctl call inputremapper.Control /inputremapper/Control inputremapper.Control hello s x
+```
+
+## Limitations
+
+- Untested on hardware.
+- No autoload and no per-application profiles.
+- Profiles are tied to one device.
+- The config directory setting of input-remapper's service is global: another tool or user can change it. TuxRazer sets it again right before each apply.
+- TuxRazer remembers which profile is active only for the current app session.
+- Deleting the active profile does not stop the injection; press **Stop remapping** first.
+- Gesture sliders in the UI go from 10 to 300 counts.
+- Two identical devices share a preset directory.
+
+## Troubleshooting
+
+Start with the **Diagnostics** page (`remap.installed`, `remap.daemon`, `remap.dbus`, `remap.gestures`, `remap.security`).
+
+| Symptom | What to check |
+|---|---|
+| "input-remapper is not installed" or "not running" | Install it; `sudo systemctl enable --now input-remapper`. |
+| "Gestures are unavailable" | The installed build lacks `gesture()`; install the patched package and restart the service (`sudo systemctl restart input-remapper`). |
+| "input-remapper could not apply the remap profile" | `journalctl -u input-remapper -b`. |
+| "could not take over the device" (`NO_GRAB`) | Another program grabs the device exclusively (for example keyd or evsieve). |
+| Access denied on the bus | A D-Bus policy is blocking your user; check the drop-in above. |
+| Stuck or wrong behaviour | **Stop remapping**, or `sudo systemctl stop input-remapper`. |
+
+A Hyprland `device:` rule keyed on the Razer device name may stop matching while the device is grabbed, because events then come from input-remapper's virtual devices (not yet verified).

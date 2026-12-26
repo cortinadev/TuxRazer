@@ -15,7 +15,7 @@ Do not add Razer logos, product images, brand colours or imagery, or the OpenRaz
 ## Testing expectations
 
 - Run the checks listed in `docs/development.md` before opening a PR: `cargo fmt`, `cargo clippy`, `cargo test --workspace`, and the `pnpm -C ui` format, lint, typecheck, test and build scripts.
-- Add tests with behaviour changes. Use the mock provider or the fake `SystemProbe` for diagnostics; do not require hardware in CI.
+- Add tests with behaviour changes. Use the mock provider or the fake `SystemProbe` for diagnostics; do not require hardware or a running input-remapper in CI.
 - Changing a Rust type exported to TypeScript requires regenerating and committing `ui/src/bindings`.
 - Backend and diagnostics code must never run privileged commands; fix hints stay text.
 

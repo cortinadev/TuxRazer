@@ -1,6 +1,6 @@
 # Compatibility
 
-> **Physical validation is limited.** Only the Huntsman V2 TKL and the Mouse Dock Pro have been tested on real hardware, and only for the items listed below (QA round 1, 2026-12-26: OpenRazer daemon 3.12.4, CachyOS kernel 7.4-rc, Hyprland/Wayland). Everything else is `pending`. The mock and source-level columns are not proof that a device works.
+> **Physical validation is limited** to the devices and items below (CachyOS, Hyprland/Wayland, 2026-12-26). Everything else is `pending`. The mock and source-level columns are not proof that a device works. **Remapping has not been tested on any hardware.**
 
 TuxRazer supports a device only if the OpenRazer daemon does. It never talks to hardware itself, and capabilities come from what the daemon reports for each device at runtime.
 
@@ -9,8 +9,10 @@ TuxRazer supports a device only if the OpenRazer daemon does. It never talks to 
 | Device (VID:PID) | OpenRazer support (source-level, from research) | Mock-tested | Physically validated |
 |---|---|---|---|
 | Huntsman V2 Tenkeyless (1532:026B) | Supported in v3.12.5 and master. Lighting effects, brightness, poll rate. No DPI, no battery. | Yes (fixture `Huntsman V2 Tenkeyless (mock)`) | **Partial.** Validated: detection, capabilities, state read (poll rate, brightness, effect), brightness write with readback and restore, Static effect write with readback and restore. Not physically tested: poll-rate write, other effects |
-| Mouse Dock Pro (1532:00A4) | Supported in v3.12.0+ (not in v3.11.0), **lighting only**. No battery, DPI or pairing. | Yes (fixture) | **Partial.** Validated: detection, capabilities, state read. No writes tested |
-| Cobra HyperSpeed, wired (1532:00DA) and dongle (1532:00DB) | **master only**; absent from v3.12.5. DPI, poll rate, battery/power, logo and main-zone lighting. In wireless mode low-battery commands may time out. | Yes (fixture), which says nothing about real firmware | pending, and needs an OpenRazer master build |
+| Mouse Dock Pro (1532:00A4) | Supported in v3.12.0+ (not in v3.11.0), **lighting only** upstream. No battery, DPI or pairing. | Yes (fixture) | **Partial.** Validated: detection, capabilities, state read (3.12.4); lighting writes on the locally patched OpenRazer (see the note on the regression below) |
+| Cobra HyperSpeed, wired (1532:00DA) | **master only**; absent from v3.12.5. DPI, poll rate, battery/power, logo and main-zone lighting. | Yes (fixture), which says nothing about real firmware | **Partial**, on OpenRazer master `d2ef6275` (AUR `openrazer-git`): detection, DPI, poll rate, lighting (main and logo), battery and charging. Power settings and profiles not validated |
+| Cobra HyperSpeed via Mouse Dock Pro (paired PID 00DB) | **Not upstream.** Needs a locally patched, unofficial OpenRazer (open PR #2817 plus a docked class for this mouse) | Yes (fixture) | **Partial**, on the patched build only: the dock reports the paired mouse, "Razer Cobra HyperSpeed (Docked)" appears, DPI, lighting and battery read work |
+| Cobra HyperSpeed, dongle (1532:00DB) | **master only**. In wireless mode low-battery commands may time out. | No separate fixture | pending |
 | BlackShark V2 Pro (1532:0528) | **Not supported** in v3.12.5 or master (no driver or daemon entry; open upstream issue). | No | n/a |
 | Kiyo X (1532:0E06) | **Out of scope.** A webcam with no RGB; OpenRazer does not cover it by design. Controls go through V4L2 (`v4l2-ctl`). Possible post-MVP (see roadmap). | No | n/a |
 
@@ -20,9 +22,21 @@ Notes:
 - Detail and method: [`docs/qa/test-report-round1.md`](qa/test-report-round1.md), section 4 and 5.
 
 - Source: `docs/research.md` section 4 (OpenRazer v3.12.5 and master `d2ef627`). "Source-level" means the driver id table, daemon class and udev rule exist, not that anyone tested it.
-- The Cobra HyperSpeed is not supported through the Mouse Dock Pro either; the dock exposes lighting only.
+- **Docked mice:** upstream OpenRazer (release or master) has no docked-mouse support; the Mouse Dock Pro exposes lighting only. See [install](install.md#3-docked-mice-optional-unofficial-patch).
+- **Dock lighting regression on master:** every Mouse Dock Pro lighting write failed with `ETIMEDOUT`, because commit `2fdd8054` aborts the effect write when the dock does not acknowledge `set_device_mode` (v3.12.5 ignored that error). The patched build fixes it.
+- **"All LEDs":** on multi-zone mice the main zone drives every LED, including the logo, while the daemon keeps reporting the logo's old effect. The UI labels it "All LEDs" and marks other zones as possibly outdated.
 - Mock tests run in CI against fixtures in `crates/tuxrazer-mock` and the TypeScript mock. They verify TuxRazer's logic (capability mapping, validation, diff-apply), not hardware behaviour.
 - The Cobra fixture mimics an OpenRazer master device; with a released OpenRazer (3.12.x) it will not appear.
+
+## Remapping
+
+Button and key remapping goes through input-remapper, not OpenRazer (see [remapping](remapping.md)). It is **untested on hardware for every device**, including gestures.
+
+| Device | Remapping (source-level) | Physically validated |
+|---|---|---|
+| Huntsman V2 Tenkeyless | Standard keys | pending |
+| Cobra HyperSpeed (wired or docked) | Mouse buttons, gestures with the patched input-remapper | pending |
+| Other devices | Whatever inputs sysfs reports | pending |
 
 ### Other devices
 

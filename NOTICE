@@ -7,15 +7,28 @@ TuxRazer is not affiliated with or endorsed by Razer. No Razer logos or
 product images are used.
 
 THIRD-PARTY CODE
-As of now no third-party source code or assets are copied into this
-repository. Every source file carries SPDX-License-Identifier:
-GPL-3.0-or-later; a search for other SPDX identifiers in our sources found
-none. If code is ever copied, it must be listed here with its licence and
-copyright notices preserved.
+No third-party application code or assets are copied into TuxRazer's
+sources. The only third-party material is the context lines of the patch and
+the PKGBUILD in packaging/input-remapper/ (see below). Every TuxRazer source
+file carries SPDX-License-Identifier: GPL-3.0-or-later. If code is ever
+copied, it must be listed here with its licence and copyright notices
+preserved.
 
 RUNTIME DEPENDENCY (used over D-Bus, not linked or copied)
 - OpenRazer (https://github.com/openrazer/openrazer)
   GPL-2.0-or-later. The device backend; TuxRazer talks to its daemon.
+- input-remapper (https://github.com/sezanzeb/input-remapper)
+  GPL-3.0-or-later. External tool that applies remaps; TuxRazer writes its
+  presets and calls its D-Bus service.
+
+PATCHES TO OTHER PROJECTS
+- packaging/input-remapper/ holds a patch (GPL-3.0-or-later) against
+  input-remapper 2.2.1 that adds a gesture() macro, and a PKGBUILD based on
+  the AUR input-remapper package (maintainer credited in that file).
+- Docked-mouse support uses a local, unofficial OpenRazer patch based on
+  OpenRazer pull request #2817 by karaktaka, Swivelgames and mekwall
+  (https://github.com/openrazer/openrazer/pull/2817). It is not distributed
+  in this repository.
 
 PROJECTS THAT INFORMED THE DESIGN (reference only, no code copied)
 - Polychromatic (https://github.com/polychromatic/polychromatic)
@@ -23,12 +36,12 @@ PROJECTS THAT INFORMED THE DESIGN (reference only, no code copied)
 - RazerGenie and libopenrazer (https://github.com/z3ntu/RazerGenie)
   GPL-3.0-or-later. Non-Python D-Bus client approach.
 - MacRazer (https://github.com/SorcRR/MacRazer)
-  GPL-2.0-or-later. UX inspiration only.
+  GPL-2.0-or-later. UX inspiration, and the gesture-button behaviour
+  (threshold, one firing per hold, dominant axis, click on release, cancel
+  on another button). The behaviour was reimplemented; no code was copied.
 - OpenRGB (https://gitlab.com/CalcProgrammer1/OpenRGB)
   GPL-2.0-or-later. Researched for a possible future SDK backend and for
   conflict detection.
-- input-remapper (https://github.com/sezanzeb/input-remapper)
-  GPL-3.0 (or-later unconfirmed). Lessons for possible future remapping.
 - razer-macos / librazermacos (https://github.com/1kc/razer-macos)
   GPL-2.0-only. Researched only; incompatible with GPL-3.0-or-later for
   copying, so nothing is taken from it.
