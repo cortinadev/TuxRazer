@@ -31,7 +31,7 @@ TuxRazer is pre-release. Status below reflects the repository, not a promise of 
 1. Validate remapping and gestures on hardware.
 2. Propose the `gesture()` macro to input-remapper upstream.
 3. Upstream the Cobra HyperSpeed docked class and report the dock lighting regression to OpenRazer, only with the owner's approval.
-4. Extend the "possibly outdated" zone note to lighting changes made by applying a profile.
+4. Extend the "possibly outdated" zone note to lighting changes made by applying a profile (profiles already write All LEDs before the zones it covers).
 5. Emit an event when a device's dock (`parentId`) or `vidPid` changes.
 
 ## Known gaps

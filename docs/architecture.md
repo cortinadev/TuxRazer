@@ -126,6 +126,12 @@ Profiles are one JSON file each in `$XDG_CONFIG_HOME/tuxrazer/profiles/` (fallin
 
 A profile holds the desired settings and the device it targets (serial, falling back to VID:PID model). **Diff-apply:** `apply_profile` reads the device's current state and splits the profile's settings into those that must be written and those already in effect (`unchanged`, brightness compared with a 0.5 tolerance). Only the first group is written, each one validated first. Failures are reported per setting in `ApplyReport.failed` without aborting the rest. `profile_from_device` builds a profile from the current state without saving it.
 
+**All LEDs ordering.** On multi-zone devices a write to `main` repaints every LED while the daemon keeps reporting the other zones' old effects. `apply_profile` therefore writes `main` lighting before the zones it covers, and when it writes `main` it also writes those zones' lighting settings, even ones the daemon reports as current (`profiles::plan_apply`). `profile_from_device` captures a covered zone with its stored own settings if it has an override, with `main`'s values if it follows All LEDs and `main` was written since, and otherwise as reported (`profiles::profile_settings`).
+
+## Lighting overrides
+
+`$XDG_CONFIG_HOME/tuxrazer/lighting.json` holds, per device id, which covered zones follow All LEDs and the own effect and brightness of those that do not (`schemaVersion` 1, at most 256 KiB, input validated by `lighting::check_device_prefs`). The `lighting_prefs` and `save_lighting_prefs` commands only read and write this file; nothing is written to a device on startup. The UI orchestrates the writes: after a successful All LEDs write it re-applies each custom zone's own effect, then brightness, through `apply_setting`, in zone order.
+
 ## Security model
 
 - **No root.** The app never runs privileged and never asks for elevation. Remapping delegates to input-remapper's root service, whose default D-Bus policy is permissive; diagnostics warn and offer a hardening drop-in as text ([remapping](remapping.md#security-hardening-recommended)). Device access goes through the user's membership of the OpenRazer group.
