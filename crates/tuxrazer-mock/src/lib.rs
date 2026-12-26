@@ -261,10 +261,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn docked_fixture_points_at_dock() {
+        let devs = MockProvider::new().list_devices().await.unwrap();
+        let by_id = |id: &str| devs.iter().find(|d| d.id == id).unwrap();
+        let docked = by_id(fixtures::COBRA_DOCKED_ID);
+        assert_eq!(docked.connection, ConnectionKind::Docked);
+        assert_eq!(docked.parent_id.as_deref(), Some(fixtures::DOCK_ID));
+        assert_eq!(
+            docked.vid_pid,
+            Some(VidPid {
+                vid: 0x1532,
+                pid: 0x00DB
+            })
+        );
+        assert_eq!(by_id(fixtures::DOCK_ID).kind, DeviceKind::Accessory);
+        assert_eq!(by_id(fixtures::DOCK_ID).connection, ConnectionKind::Wired);
+        assert_eq!(
+            by_id(fixtures::HUNTSMAN_ID).connection,
+            ConnectionKind::Wired
+        );
+        // Every parent exists; only docked devices have one.
+        for d in &devs {
+            assert_eq!(
+                d.parent_id.is_some(),
+                d.connection == ConnectionKind::Docked
+            );
+            if let Some(p) = &d.parent_id {
+                assert!(devs.iter().any(|x| &x.id == p), "{}", d.id);
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn lists_fixtures() {
         let p = MockProvider::new();
         let devs = p.list_devices().await.unwrap();
-        assert_eq!(devs.len(), 3);
+        assert_eq!(devs.len(), fixtures::all().len());
         assert!(devs.iter().all(|d| d.backend == BACKEND));
         assert!(devs.iter().all(|d| d.name.contains("(mock)")));
         for d in &devs {
@@ -364,7 +396,7 @@ mod tests {
                 id: fixtures::DOCK_ID.into()
             }
         );
-        assert_eq!(p.list_devices().await.unwrap().len(), 2);
+        assert_eq!(p.list_devices().await.unwrap().len(), fixtures::all().len() - 1);
 
         p.connect(fixtures::mouse_dock_pro());
         assert!(
