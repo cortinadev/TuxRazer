@@ -764,7 +764,12 @@ fn sysfs_permissions(p: &dyn SystemProbe, ctx: &Ctx) -> DiagnosticCheck {
             None,
         );
     }
-    let expected = ctx.razer_group();
+    // OpenRazer's own udev helper (razer_mount) hands the files to `plugdev`,
+    // while some packages use `openrazer`; either is fine for the daemon.
+    let accepted: Vec<&Group> = ["openrazer", "plugdev"]
+        .iter()
+        .filter_map(|n| ctx.group(n))
+        .collect();
     let base = Path::new("/sys/bus/hid/devices");
     let mut good = Vec::new();
     let mut bad = Vec::new();
@@ -775,7 +780,7 @@ fn sysfs_permissions(p: &dyn SystemProbe, ctx: &Ctx) -> DiagnosticCheck {
                 continue;
             };
             let group = ctx.group_name(meta.gid);
-            let right_group = expected.is_some_and(|g| g.gid == meta.gid);
+            let right_group = accepted.iter().any(|g| g.gid == meta.gid) && meta.mode & 0o040 != 0;
             let desc = format!(
                 "{}/{attr} ({}:{group} {:o}{})",
                 dev.sysfs_name,
@@ -794,16 +799,22 @@ fn sysfs_permissions(p: &dyn SystemProbe, ctx: &Ctx) -> DiagnosticCheck {
             }
         }
     }
-    let expected_name = expected
-        .map(|g| g.name.as_str())
-        .unwrap_or("openrazer/plugdev");
+    let expected_name = if accepted.is_empty() {
+        "openrazer/plugdev".to_string()
+    } else {
+        accepted
+            .iter()
+            .map(|g| g.name.as_str())
+            .collect::<Vec<_>>()
+            .join("' or '")
+    };
     if !bad.is_empty() {
         return check(
             ID,
             TITLE,
             CheckStatus::Fail,
             format!(
-                "Driver files are not accessible to the '{expected_name}' group, so the daemon cannot use these devices: {}.",
+                "Driver files are not readable by the '{expected_name}' group, so the daemon cannot use these devices: {}.",
                 bad.join("; ")
             ),
             Some(hints::fix_permissions()),
@@ -822,7 +833,7 @@ fn sysfs_permissions(p: &dyn SystemProbe, ctx: &Ctx) -> DiagnosticCheck {
         ID,
         TITLE,
         CheckStatus::Pass,
-        format!("Group '{expected_name}' can read: {}.", good.join("; ")),
+        format!("Readable via group '{expected_name}': {}.", good.join("; ")),
         None,
     )
 }
