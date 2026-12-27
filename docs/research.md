@@ -395,6 +395,8 @@ Base methods (section 3.3) apply to all.
 - Do not use a Razer-green brand theme, the snake logo, or silhouettes of specific Razer models.
 - Do not copy MacRazer's telemetry.
 
+> **Note (2026-12-26):** the project owner explicitly asked for a `#44D62C` accent, so the UI uses it despite the advice above against a Razer-green theme. The rest of this list still applies: no Razer logos or snake logo, and no bundled product images.
+
 ---
 
 ## 6. Diagnostics inputs

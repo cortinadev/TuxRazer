@@ -10,12 +10,12 @@ Thanks for helping. TuxRazer is pre-release; small, focused pull requests are ea
 
 ## No Razer assets
 
-Do not add Razer logos, product images, brand colours or imagery, or the OpenRazer logo (CC-BY-SA-4.0, a different project). Use generic icons. Use "Razer" only to name compatible devices.
+Do not add Razer logos, product images or imagery, or the OpenRazer logo (CC-BY-SA-4.0, a different project). This includes screenshots that show product photos. Use generic icons and line art. The green accent is the owner's choice ([research §5.2](docs/research.md#52-attribution-rules)); do not add further Razer branding. Use "Razer" only to name compatible devices.
 
 ## Testing expectations
 
 - Run the checks listed in `docs/development.md` before opening a PR: `cargo fmt`, `cargo clippy`, `cargo test --workspace` and `cargo deny --config packaging/deny.toml check`.
-- Add tests with behaviour changes. Use the mock provider or the fake `SystemProbe` for diagnostics; do not require hardware or a running input-remapper in CI.
+- Add tests with behaviour changes. UI changes can be tested headlessly with Slint's testing backend ([development](docs/development.md#gui-tests)). Use the mock provider or the fake `SystemProbe` for diagnostics; do not require hardware or a running input-remapper in CI.
 - Backend and diagnostics code must never run privileged commands; fix hints stay text.
 
 ## Hardware claims need physical validation
