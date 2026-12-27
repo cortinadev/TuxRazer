@@ -627,6 +627,23 @@ fn root_owned_sysfs_files_fail_permissions_and_cross_check() {
 }
 
 #[test]
+fn plugdev_owned_sysfs_files_pass_when_openrazer_group_also_exists() {
+    // OpenRazer's razer_mount chgrps the files to plugdev even on systems that
+    // also have an openrazer group (seen on CachyOS: root:plugdev 440).
+    let mut p = FakeProbe::healthy();
+    p.file(
+        "/etc/group",
+        &format!("root:x:0:\nplugdev:x:948:alice\nopenrazer:x:{OPENRAZER_GID}:alice\n"),
+    );
+    p.hid("0003:1532:026B.0004", Some("razerkbd"), true, 948);
+    p.hid("0003:1532:00A4.0007", Some("razeraccessory"), true, 948);
+    let r = report(&p);
+    let perm = get(&r, "sysfs.permissions");
+    assert_eq!(perm.status, CheckStatus::Pass, "{}", perm.detail);
+    assert!(perm.detail.contains("root:plugdev"));
+}
+
+#[test]
 fn unsupported_devices_get_an_honest_message() {
     let mut p = FakeProbe::healthy();
     p.usb("5-3.2", "0528", "Razer BlackShark V2 Pro");
