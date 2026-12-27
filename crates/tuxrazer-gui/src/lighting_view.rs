@@ -154,17 +154,26 @@ pub fn build(state: &AppState, entry: &DeviceEntry) -> LightingViewData {
             if form.switching {
                 "Applying…".to_owned()
             } else {
-                let current = applied_effect
-                    .map(|e| {
+                let kind = |e: &Effect| tuxrazer_core::validate::effect_kind(e);
+                let main_kind = dl
+                    .effective_zone(st, &covered, LightingZone::Main)
+                    .and_then(|m| m.effect.as_ref().map(kind));
+                match applied_effect.map(kind) {
+                    // Until All LEDs is written, the zone keeps what it had:
+                    // say so instead of implying All LEDs shows that effect.
+                    Some(own) if main_kind.is_some_and(|m| m != own) => format!(
+                        "The {name} still shows {}; it takes the {ALL_LEDS_LABEL} lighting at the next {ALL_LEDS_LABEL} change. Turn off to keep its own settings instead.",
+                        effect_label(own).to_lowercase()
+                    ),
+                    own => {
+                        let current = own
+                            .map(|k| format!(" (currently {})", effect_label(k)))
+                            .unwrap_or_default();
                         format!(
-                            " (currently {})",
-                            effect_label(tuxrazer_core::validate::effect_kind(e))
+                            "Shows the {ALL_LEDS_LABEL} lighting{current}. Turn off to keep its own settings when {ALL_LEDS_LABEL} changes."
                         )
-                    })
-                    .unwrap_or_default();
-                format!(
-                    "Shows the {ALL_LEDS_LABEL} lighting{current}. Turn off to keep its own settings when {ALL_LEDS_LABEL} changes."
-                )
+                    }
+                }
             }
         } else if is_covered {
             format!(
@@ -351,7 +360,14 @@ mod tests {
         let logo = &v.overrides[0].card;
         assert_eq!(logo.title, "Lighting: Logo");
         assert!(logo.follow && logo.following);
-        assert!(logo.follow_desc.starts_with("Shows the All LEDs lighting"));
+        // The fixture's logo still runs its own Wave under a Spectrum All LEDs:
+        // the card must not claim All LEDs shows Wave.
+        assert!(
+            logo.follow_desc
+                .starts_with("The logo still shows wave; it takes the All LEDs lighting"),
+            "{}",
+            logo.follow_desc
+        );
         assert_eq!(v.art.mode, "art");
         assert_eq!(v.art.kind, "mouse");
         assert!(v.tint.is_none());
@@ -359,6 +375,28 @@ mod tests {
         let k = build(&s, s.entry(fixtures::HUNTSMAN_ID).unwrap());
         assert_eq!(k.cards[0].card.title, "Lighting");
         assert!(k.overrides.is_empty());
+    }
+
+    #[test]
+    fn following_zone_that_matches_all_leds_names_the_shared_effect() {
+        let mut s = loaded();
+        let e = s
+            .devices
+            .iter_mut()
+            .find(|e| e.device.id == fixtures::COBRA_ID)
+            .unwrap();
+        let st = e.state.as_mut().unwrap();
+        for z in st.lighting.iter_mut() {
+            z.effect = Some(Effect::Spectrum);
+        }
+        let logo = cobra(&s).overrides[0].card.clone();
+        assert!(logo.following);
+        assert!(
+            logo.follow_desc
+                .starts_with("Shows the All LEDs lighting (currently Spectrum"),
+            "{}",
+            logo.follow_desc
+        );
     }
 
     #[test]
